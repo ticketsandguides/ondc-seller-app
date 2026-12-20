@@ -36,7 +36,7 @@ npm run dev
 - Settlement and issue (IGM) flows.
 - Request rate limiting and deployment.
 
-## Before registering with ONDC
+## Before going live
 
 - Use this app's own subscriber id and keys, not the buyer app's.
 - The registry lookup was tried against the pre-production registry, where `sellerpreprod.ticketsandguides.com` is SUBSCRIBED.

@@ -4,7 +4,7 @@ const REQUIRED = ["SUBSCRIBER_ID", "UNIQUE_KEY_ID", "SUBSCRIBER_URL", "SIGNING_P
 
 function load(env = process.env) {
   return {
-    port: Number(env.PORT) || 9010,
+    port: Number(env.PORT) || 9004,
     subscriberId: env.SUBSCRIBER_ID,
     uniqueKeyId: env.UNIQUE_KEY_ID,
     subscriberUrl: env.SUBSCRIBER_URL,
