@@ -76,4 +76,4 @@ function buildCatalog(listings, intent, config, today = new Date().toISOString()
   };
 }
 
-module.exports = { buildCatalog, customerPrice };
+module.exports = { buildCatalog, customerPrice, onSale };

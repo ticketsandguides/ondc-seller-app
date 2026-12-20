@@ -45,6 +45,7 @@ async function sendCallback(config, context, action, payload, fetchImpl = fetch)
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error(`buyer app answered ${response.status}`);
+  return JSON.parse(body);
 }
 
 module.exports = { ack, nack, requireSignature, callbackUrl, sendCallback };

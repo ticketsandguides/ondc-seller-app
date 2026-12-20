@@ -42,6 +42,7 @@ jobs:
             export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
             cd ~/projects/ondc-seller-app
             npm ci --omit=dev
+            npm run migrate
             pm2 describe seller-9004 > /dev/null 2>&1 && pm2 restart seller-9004 --update-env || pm2 start src/server.js --name seller-9004
             pm2 save
             for i in $(seq 1 20); do curl -sf http://127.0.0.1:9004/health > /dev/null && exit 0; sleep 2; done

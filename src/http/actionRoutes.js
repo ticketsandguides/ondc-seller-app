@@ -1,0 +1,55 @@
+/** The ONDC seller actions: check the request, record it, ACK, then reply to the buyer app's on_<action>. */
+const express = require("express");
+const { ack, nack, requireSignature, callbackUrl } = require("../ondc/protocol");
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function contextProblem(context, action, config) {
+  if (context.action !== action || context.domain !== config.domain || context.version !== "2.0.0") return "Invalid context";
+  if (!UUID.test(context.transaction_id) || !UUID.test(context.message_id)) return "transaction_id and message_id must be UUIDs";
+  try {
+    callbackUrl(context, action);
+  } catch {
+    return "Invalid bap_uri";
+  }
+  return null;
+}
+
+function actionRoutes(config, { actions, lookup, send, messages }) {
+  const router = express.Router();
+  const signed = requireSignature(lookup);
+
+  const reply = async (context, action, handler, body) => {
+    const payload = await handler(body);
+    if (!payload) return;
+    try {
+      const sent = await send(config, context, action, payload);
+      await messages.recordOutgoing(context, action, sent || payload);
+      console.log(`on_${action} sent (transaction ${context.transaction_id})`);
+    } catch (error) {
+      await messages.recordOutgoing(context, action, payload, error.message);
+      throw error;
+    }
+  };
+
+  for (const [action, handler] of Object.entries(actions)) {
+    router.post(`/${action}`, signed, async (req, res) => {
+      const context = req.body.context || {};
+      const problem = contextProblem(context, action, config);
+      if (problem) return res.status(400).json(nack("30000", problem));
+      if (!handler) return res.json(nack("31001", `${action} is not implemented yet`, "CORE-ERROR"));
+      try {
+        // a request already received is acknowledged again and not processed twice
+        if (!(await messages.recordIncoming(context, req.body))) return res.json(ack());
+      } catch (error) {
+        console.error(`Could not record ${action}:`, error.message);
+        return res.status(503).json(nack("31001", "Try again shortly", "CORE-ERROR"));
+      }
+      res.json(ack());
+      reply(context, action, handler, req.body).catch((error) => console.error(`on_${action} failed (transaction ${context.transaction_id}):`, error.message));
+    });
+  }
+  return router;
+}
+
+module.exports = { actionRoutes };

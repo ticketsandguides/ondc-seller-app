@@ -1,0 +1,27 @@
+const createMessageRepository = (pool) => ({
+  /** false when this exact request was received before */
+  async recordIncoming(context, payload) {
+    await pool.query(
+      `INSERT INTO buyer_transactions (transaction_id, buyer_app_id, buyer_app_uri, city_code) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (transaction_id) DO UPDATE SET last_activity_at = now()`,
+      [context.transaction_id, context.bap_id, context.bap_uri, context.location?.city?.code || null]
+    );
+    const result = await pool.query(
+      `INSERT INTO network_messages (transaction_id, message_id, action, direction, delivery_status, payload)
+       VALUES ($1, $2, $3, 'INCOMING', 'RECEIVED', $4) ON CONFLICT (transaction_id, message_id, action, direction) DO NOTHING`,
+      [context.transaction_id, context.message_id, context.action, payload]
+    );
+    return result.rowCount === 1;
+  },
+
+  async recordOutgoing(context, action, payload, failureReason = null) {
+    await pool.query(
+      `INSERT INTO network_messages (transaction_id, message_id, action, direction, delivery_status, failure_reason, payload)
+       VALUES ($1, $2, $3, 'OUTGOING', $4, $5, $6)
+       ON CONFLICT (transaction_id, message_id, action, direction) DO UPDATE SET delivery_status = EXCLUDED.delivery_status, failure_reason = EXCLUDED.failure_reason`,
+      [context.transaction_id, context.message_id, `on_${action}`, failureReason ? "FAILED" : "SENT", failureReason, payload]
+    );
+  },
+});
+
+module.exports = { createMessageRepository };

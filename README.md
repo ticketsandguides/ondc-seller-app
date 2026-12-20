@@ -13,28 +13,47 @@ A seller app (BPP) for the ONDC network, domain `ONDC:TRV14`. Node 18 or later.
 npm install
 npm test
 npm run keys        # prints a new key set
+npm run migrate     # creates or updates the tables
 copy .env.example .env   # then fill it in
 npm run dev
 ```
 
-## What is here
+## Structure
 
-| Path | Purpose |
+| Path | Holds |
 |---|---|
-| `src/ondc/crypto.js` | Signing, signature checks, subscription challenge |
-| `src/ondc/registry.js` | Looks up a buyer app's public key in the ONDC registry |
-| `src/ondc/protocol.js` | ACK/NACK, signature requirement, `on_*` replies |
-| `src/app.js` | Routes: health, onboarding and the seller actions |
-| `src/actions/index.js` | Business logic. **This is what to build next.** |
+| `src/ondc/` | The network protocol: signing, registry lookup, ACK/NACK, `on_*` replies |
+| `src/http/` | Routes only: onboarding and the seller actions |
+| `src/actions/` | One handler per ONDC action |
+| `src/catalog/` | Turning TAG listings into an ONDC catalogue |
+| `src/orders/` | Pricing rules, with no database or network |
+| `src/repositories/` | All SQL |
+| `src/db/`, `db/migrations/` | Connection, migration runner, schema |
 
-## What is not built yet
+## Conventions
 
-- Every seller action (`search`, `select`, `init`, `confirm`, `status`, `cancel`, `update`, `rating`, `support`) answers "not implemented".
-- Checking message bodies against the TRV14 specification.
-- Storage for catalogue, quotes and orders.
-- Refusing a `message_id` that was already processed.
-- Settlement and issue (IGM) flows.
-- Request rate limiting and deployment.
+- Dependencies point one way: `http` → `actions` → `orders`/`catalog` and `repositories`. SQL appears only in `repositories`.
+- Business rules stay pure so they can be tested without a network or a database.
+- A schema change is a new numbered file in `db/migrations`. An applied file is never edited.
+- Names say what they hold: tables are plural nouns, keys are `<thing>_id`, times end in `_at` or `_until`, money columns end in `_amount` or `_price`.
+- A table is added with the feature that needs it, not before.
+
+## Data model
+
+| Table | One row is |
+|---|---|
+| `buyer_transactions` | One purchase conversation with a buyer app (`transaction_id`) |
+| `network_messages` | One message received or sent, with its payload and delivery result |
+| `quotes` | The price offered for a selection |
+| `quote_lines` | One ticket type in a quote |
+| `schema_migrations` | One applied migration |
+
+## Status
+
+- `search` and `select` work. `init`, `confirm`, `status`, `cancel`, `update`, `rating` and `support` answer "not implemented".
+- `select` does not check remaining places, days or sessions, and offers no add-ons.
+- Messages are kept without a time limit. Set a retention period before `init`, which carries the buyer's personal details.
+- No request rate limiting yet.
 
 ## Before going live
 
