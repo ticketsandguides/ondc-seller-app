@@ -2,6 +2,7 @@
 const ERRORS = {
   unavailable: { code: "93202", message: "Selected experience is not available" },
   quantity: { code: "93203", message: "Choose between 1 and 10 tickets of each type, without repeating one" },
+  oneListing: { code: "93202", message: "Tickets for one experience or event can be booked in one order" },
   date: { code: "93204", message: "The experience cannot be booked for that date" },
   cancellationClosed: { code: "93206", message: "The time for cancelling this order has passed" },
   cancellationNotAllowed: { code: "93207", message: "This order cannot be cancelled that way" },

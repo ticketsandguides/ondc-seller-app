@@ -1,10 +1,11 @@
-const { fetchListings } = require("../catalog/source");
-const { priceSelection } = require("../orders/quote");
+const { readSelection, quoteFrom } = require("../orders/quote");
 const { offerMessage } = require("../orders/orderMessage");
 
-/** what select and init share: price the selection from today's listings and keep the quote */
-const createQuoteFor = (config, quotes, fetchListingsImpl = fetchListings) => async (context, order) => {
-  const result = priceSelection(await fetchListingsImpl(config), order);
+/** what select and init share: ask TAG for the price and availability of the selection, and keep the quote */
+const createQuoteFor = (quotes, tag) => async (context, order) => {
+  const { selection, error } = readSelection(order);
+  if (error) return { error };
+  const result = quoteFrom(selection, await tag.quote(selection));
   if (result.quote) await quotes.saveQuote(context, result.quote);
   return result;
 };

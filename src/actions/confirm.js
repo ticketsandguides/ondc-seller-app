@@ -1,25 +1,40 @@
-const { fetchListings } = require("../catalog/source");
 const { checkConfirmation } = require("../orders/confirmation");
 const { orderMessage } = require("../orders/orderMessage");
-const { newOrderId, newEntryCode, authorizationFor } = require("../orders/entryTicket");
+const { orderIdFor, authorizationFor } = require("../orders/entryTicket");
+const { refuse } = require("../orders/errors");
 const { refused } = require("./select");
 
-/** the payment was collected by the buyer app; its signed statement must match the quote to the paisa */
-const createConfirm = (config, { quotes, orders }, fetchListingsImpl = fetchListings) => async ({ context, message }) => {
+/**
+ * The payment was collected by the buyer app; its signed statement must match the quote to the paisa. The tickets are booked in TAG
+ * first: if TAG will not book them (sold out, price changed), there is no order.
+ */
+const createConfirm = ({ quotes, orders }, tag) => async ({ context, message }) => {
   let order = await orders.findByTransaction(context);
   if (!order) {
     const quote = await quotes.latestQuote(context);
     const { confirmation, error } = checkConfirmation(message?.order, quote);
     if (error) return refused(message?.order, error);
-    const titles = new Map((await fetchListingsImpl(config)).map((l) => [l.id, l.title]));
+    const orderId = orderIdFor(context);
+    const count = (type) => quote.lines.find((l) => l.ticketType === type)?.quantity || 0;
+    const booking = await tag.book({
+      orderId,
+      listingId: quote.lines[0].listingId,
+      visitDate: quote.visitDate,
+      adults: count("ADULT"),
+      children: count("CHILD"),
+      contact: confirmation.billing,
+      paidAmount: Number(confirmation.paidAmount),
+    });
+    if (!booking.ok) return refused(message.order, refuse(booking.reason === "price" ? "quoteExpired" : "unavailable").error);
     order = await orders.createOrder(context, {
       ...confirmation,
-      orderId: newOrderId(),
-      entryCode: newEntryCode(),
+      orderId,
+      tagBookingId: booking.bookingId,
+      entryCode: booking.qrPayload,
       quoteId: quote.quoteId,
       visitDate: quote.visitDate,
       buyerAppTerms: message.order.tags,
-      lines: quote.lines.map((l) => ({ ...l, title: titles.get(l.listingId) || `Listing ${l.listingId}` })),
+      lines: quote.lines,
     });
   }
   return { message: orderMessage(order, { authorization: await authorizationFor(order) }) };

@@ -28,6 +28,7 @@ npm run dev
 | `src/catalog/` | Turning TAG listings into an ONDC catalogue |
 | `src/orders/` | Pricing rules, with no database or network |
 | `src/repositories/` | All SQL |
+| `src/tag/` | The client of TAG's private seller API |
 | `src/db/`, `db/migrations/` | Connection, migration runner, schema |
 
 ## Conventions
@@ -52,6 +53,14 @@ npm run dev
 | `order_ratings` | One rating of an order |
 | `schema_migrations` | One applied migration |
 
+## TAG
+
+Listings are read from TAG's public API. Price, availability, booking and cancellation go through TAG's private seller API (`routes/sellerChannel.js` in the backend), with the key in `SELLER_CHANNEL_KEY`; the backend needs the same value. A confirmed order is a real TAG booking: its tickets count as sold and the gate check-in accepts its QR code.
+
+- Listings that need a time slot or a session are not offered: an entry pass has no way to choose one.
+- One order holds the tickets of one listing.
+- No payout record is made for these bookings, because TAG has not received the money. Curators are paid by hand until ONDC settlement is built.
+
 ## Order rules
 
 - `confirm` needs an unexpired quote for the same tickets and a payment the buyer app states as PAID, equal to the quote to the paisa. One order per transaction.
@@ -61,10 +70,10 @@ npm run dev
 
 ## Not done yet
 
-- **Orders are not passed to TAG**: no capacity is held, no curator is told, and the ticket check-in does not recognise these QR codes.
-- Remaining places, available days and session times are not checked. There are no add-ons.
-- The buyer app collects the money and pays any refund. Settlement and issue (IGM) flows are not built.
-- No request rate limiting.
+- The buyer app collects the money and pays any refund. Settlement (RSF) and issue (IGM) flows are not built.
+- No add-ons, stays or transport.
+- A booking made by a `confirm` that then fails to be saved here stays in TAG until the buyer app confirms again.
+- `track` answers NACK: an entry pass has nothing to track.
 
 ## Before going live
 

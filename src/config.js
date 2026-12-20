@@ -1,6 +1,6 @@
 require("./env");
 
-const REQUIRED = ["SUBSCRIBER_ID", "UNIQUE_KEY_ID", "SUBSCRIBER_URL", "SIGNING_PRIVATE_KEY", "SIGNING_PUBLIC_KEY", "ENCRYPTION_PRIVATE_KEY", "ONDC_PUBLIC_KEY", "DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD"];
+const REQUIRED = ["SUBSCRIBER_ID", "UNIQUE_KEY_ID", "SUBSCRIBER_URL", "SIGNING_PRIVATE_KEY", "SIGNING_PUBLIC_KEY", "ENCRYPTION_PRIVATE_KEY", "ONDC_PUBLIC_KEY", "SELLER_CHANNEL_KEY", "DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD"];
 
 function load(env = process.env) {
   return {
@@ -22,7 +22,9 @@ function load(env = process.env) {
     supportUrl: env.SUPPORT_URL || "https://ticketsandguides.com/contact",
     messageRetentionDays: Math.max(Number(env.MESSAGE_RETENTION_DAYS) || 365, 180),
     host: env.HOST || "127.0.0.1",
+    requestsPerMinute: Number(env.REQUESTS_PER_MINUTE) || 1200,
     catalogApiUrl: (env.CATALOG_API_URL || "https://dev.ticketsandguides.com/api").replace(/\/$/, ""),
+    channelKey: env.SELLER_CHANNEL_KEY,
     publicSiteApiUrl: env.PUBLIC_API_URL || "https://dev.ticketsandguides.com",
     termsUrl: env.TERMS_URL || "https://ticketsandguides.com/terms",
   };

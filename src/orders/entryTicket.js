@@ -1,9 +1,9 @@
-/** The entry ticket of an order: a random code, sent to the buyer app as a QR image. */
+/** The entry ticket of an order: TAG's own ticket code, which the gate scans, sent to the buyer app as a QR image. */
 const crypto = require("crypto");
 const QRCode = require("qrcode");
 
-const newOrderId = () => `TAG-${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
-const newEntryCode = () => `TAGE-${crypto.randomBytes(18).toString("base64url")}`;
+/** the same buyer transaction always gets the same order id, so a confirm that is retried cannot book twice */
+const orderIdFor = (context) => `TAG-${crypto.createHash("sha256").update(`${context.bap_id}|${context.transaction_id}`).digest("hex").slice(0, 16).toUpperCase()}`;
 
 async function authorizationFor(order) {
   const image = await QRCode.toBuffer(order.entryCode, { type: "png", margin: 2, width: 256 });
@@ -15,4 +15,4 @@ async function authorizationFor(order) {
   };
 }
 
-module.exports = { newOrderId, newEntryCode, authorizationFor };
+module.exports = { orderIdFor, authorizationFor };

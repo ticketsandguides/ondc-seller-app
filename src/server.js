@@ -5,6 +5,7 @@ const { createMessageRepository } = require("./repositories/messageRepository");
 const { createQuoteRepository } = require("./repositories/quoteRepository");
 const { createOrderRepository } = require("./repositories/orderRepository");
 const { createActions } = require("./actions");
+const { createTagClient } = require("./tag/client");
 const { createApp } = require("./http/app");
 
 const absent = missing();
@@ -18,7 +19,7 @@ const pool = createPool();
 pool.on("error", (error) => console.error("Database connection lost:", error.message));
 const messages = createMessageRepository(pool);
 const app = createApp(config, {
-  actions: createActions(config, { quotes: createQuoteRepository(pool), orders: createOrderRepository(pool) }),
+  actions: createActions(config, { quotes: createQuoteRepository(pool), orders: createOrderRepository(pool) }, { tag: createTagClient(config) }),
   messages,
 });
 

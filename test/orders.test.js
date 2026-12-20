@@ -39,6 +39,14 @@ test("the price left after a cancellation is what remains plus the charge", () =
   assert.strictEqual(quote.price.value, "1885.00");
 });
 
+test("GST is refunded with the tickets it was charged on", () => {
+  const paid = { ...order, paidAmount: "2504.25" };
+  const all = planCancellation(paid, keepNone(paid), now).cancellation;
+  assert.strictEqual(all.refundAmount, "2504.25");
+  assert.strictEqual(quoteOf(lines, [], undefined, paid.paidAmount).price.value, "2504.25");
+  assert.strictEqual(quoteOf(lines.map((l) => ({ ...l, cancelledQuantity: l.quantity })), [{ feeAmount: "0.00" }], undefined, paid.paidAmount).price.value, "0.00");
+});
+
 test("confirm needs a live quote for the same tickets, paid in full", () => {
   const quote = { totalAmount: "2385.00", validUntil: new Date("2026-12-20T10:10:00Z"), lines };
   const request = (over = {}) => ({

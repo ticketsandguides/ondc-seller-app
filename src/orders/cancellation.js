@@ -19,9 +19,12 @@ function planCancellation(order, keep, now = new Date()) {
   if (!lines.length) return refuse("cancellationNotAllowed");
 
   const value = lines.reduce((sum, l) => sum + l.valuePaise, 0);
-  const refund = Math.round(value * terms.refundShare);
+  // what was paid for those tickets includes their share of any GST
+  const sold = order.lines.reduce((sum, l) => sum + toPaise(l.unitPrice) * l.quantity, 0);
+  const paid = order.paidAmount === undefined ? value : Math.round((toPaise(order.paidAmount) * value) / sold);
+  const refund = Math.round(paid * terms.refundShare);
   const left = order.lines.reduce((sum, l) => sum + l.quantity - l.cancelledQuantity, 0) - lines.reduce((sum, l) => sum + l.quantity, 0);
-  return { cancellation: { lines, refundAmount: toRupees(refund), feeAmount: toRupees(value - refund), cancelsOrder: left === 0 } };
+  return { cancellation: { lines, refundAmount: toRupees(refund), feeAmount: toRupees(paid - refund), cancelsOrder: left === 0, ticketsLeft: left } };
 }
 
 /** every remaining ticket */

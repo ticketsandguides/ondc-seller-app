@@ -1,7 +1,7 @@
 const { keepNone } = require("../orders/cancellation");
 const { cancellationReply } = require("./cancellationReply");
 
-const createCancel = ({ orders }) => async ({ context, message }) => cancellationReply(orders, context, {
+const createCancel = ({ orders }, tag) => async ({ context, message }) => cancellationReply(orders, tag, context, {
   orderId: message?.order_id,
   type: message?.descriptor?.code,
   reasonId: message?.cancellation_reason_id,

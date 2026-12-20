@@ -5,14 +5,18 @@ const { authorizationFor } = require("../orders/entryTicket");
 const { refuse } = require("../orders/errors");
 const { unknownOrder } = require("./status");
 
-async function cancellationReply(orders, context, { orderId, type, reasonId, keepFor }) {
+async function cancellationReply(orders, tag, context, { orderId, type, reasonId, keepFor }) {
   if (type !== "SOFT_CANCEL" && type !== "CONFIRM_CANCEL") {
     return { message: { order: { id: String(orderId || ""), provider: { id: "TAG" } } }, error: refuse("cancellationNotAllowed").error };
   }
   let plan;
-  const { order } = await orders.changeOrder(context, orderId, reasonId, (current) => {
+  // TAG is told while the order is locked: the order changes only if TAG's booking did, and telling it again is harmless
+  const { order } = await orders.changeOrder(context, orderId, reasonId, async (current) => {
     plan = planCancellation(current, keepFor(current));
-    return type === "CONFIRM_CANCEL" ? plan : null;
+    if (type !== "CONFIRM_CANCEL" || plan.error) return null;
+    const changed = await tag.reduce(current.orderId, plan.cancellation.ticketsLeft);
+    if (!changed.ok) plan = refuse("cancellationNotAllowed");
+    return changed.ok ? plan : null;
   });
   if (!order) return unknownOrder(orderId);
   const authorization = await authorizationFor(order);

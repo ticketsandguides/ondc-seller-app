@@ -10,9 +10,9 @@ const createQuoteRepository = (pool) => ({
       );
       for (const line of quote.lines) {
         await client.query(
-          `INSERT INTO quote_lines (quote_id, catalog_item_id, tag_listing_id, ticket_type, quantity, unit_price, line_amount)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [rows[0].quote_id, line.catalogItemId, line.listingId, line.ticketType, line.quantity, line.unitPrice, line.lineAmount]
+          `INSERT INTO quote_lines (quote_id, catalog_item_id, tag_listing_id, ticket_type, quantity, unit_price, line_amount, listing_title)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [rows[0].quote_id, line.catalogItemId, line.listingId, line.ticketType, line.quantity, line.unitPrice, line.lineAmount, line.title]
         );
       }
       await client.query("COMMIT");
@@ -36,7 +36,7 @@ const createQuoteRepository = (pool) => ({
     );
     if (!rows[0]) return null;
     const lines = await pool.query(
-      "SELECT catalog_item_id, tag_listing_id, ticket_type, quantity, unit_price FROM quote_lines WHERE quote_id = $1 ORDER BY quote_line_id",
+      "SELECT catalog_item_id, tag_listing_id, ticket_type, quantity, unit_price, listing_title FROM quote_lines WHERE quote_id = $1 ORDER BY quote_line_id",
       [rows[0].quote_id]
     );
     return {
@@ -44,7 +44,7 @@ const createQuoteRepository = (pool) => ({
       visitDate: rows[0].visit_date,
       totalAmount: rows[0].total_amount,
       validUntil: rows[0].valid_until,
-      lines: lines.rows.map((l) => ({ catalogItemId: l.catalog_item_id, listingId: l.tag_listing_id, ticketType: l.ticket_type, quantity: l.quantity, unitPrice: l.unit_price })),
+      lines: lines.rows.map((l) => ({ catalogItemId: l.catalog_item_id, listingId: l.tag_listing_id, ticketType: l.ticket_type, quantity: l.quantity, unitPrice: l.unit_price, title: l.listing_title })),
     };
   },
 });

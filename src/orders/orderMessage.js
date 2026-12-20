@@ -14,16 +14,20 @@ const itemsOf = (lines) => lines.map((line) => ({
   fulfillment_ids: ["F1"],
 }));
 
-/** GST is inside the price, as on the website. Cancelled tickets show as a refund of their value, plus the charge kept. */
-function quoteOf(lines, cancellations = [], ttl) {
+/** TAX is what was charged above the ticket prices (GST), for the tickets still held. Cancelled tickets show as a refund of their value, plus the charge kept. */
+function quoteOf(lines, cancellations = [], ttl, total) {
   const entry = (title, line, quantity, sign) => ({
     title,
     item: { id: line.catalogItemId, price: money(line.unitPrice), quantity: { selected: { count: quantity } } },
     price: money(toRupees(sign * toPaise(line.unitPrice) * quantity)),
   });
+  const value = (quantityOf) => lines.reduce((sum, line) => sum + toPaise(line.unitPrice) * quantityOf(line), 0);
+  const sold = value((line) => line.quantity);
+  const held = value((line) => line.quantity - (line.cancelledQuantity || 0));
+  const tax = total === undefined || !sold ? 0 : Math.round(((toPaise(total) - sold) * held) / sold);
   const breakup = [
     ...lines.map((line) => entry("BASE_PRICE", line, line.quantity, 1)),
-    { title: "TAX", price: money("0.00") },
+    { title: "TAX", price: money(toRupees(tax)) },
     ...lines.filter((line) => line.cancelledQuantity > 0).map((line) => entry("REFUND", line, line.cancelledQuantity, -1)),
   ];
   if (cancellations.length) breakup.push({ title: "CANCELLATION_CHARGES", price: money(toRupees(cancellations.reduce((sum, c) => sum + toPaise(c.feeAmount), 0))) });
@@ -42,7 +46,7 @@ function offerMessage(quote, extra = {}) {
       provider: { id: "TAG" },
       items: itemsOf(quote.lines),
       fulfillments: [fulfillmentOf({ visitDate: quote.visitDate })],
-      quote: quoteOf(quote.lines, [], quote.validFor),
+      quote: quoteOf(quote.lines, [], quote.validFor, quote.totalAmount),
       ...extra,
     },
   };
@@ -57,7 +61,7 @@ function orderMessage(order, { status, authorization, cancellations = order.canc
       provider: { id: "TAG" },
       items: itemsOf(lines),
       fulfillments: [fulfillmentOf({ visitDate: order.visitDate, state: orderStatus === "CANCELLED" ? "CANCELLED" : "CONFIRMED", authorization })],
-      quote: quoteOf(lines, cancellations),
+      quote: quoteOf(lines, cancellations, undefined, order.paidAmount),
       billing: order.billing,
       payments: [{ id: "PA1", collected_by: "BAP", status: "PAID", type: "PRE_ORDER", params: { transaction_id: order.paymentReference, currency: "INR", amount: order.paidAmount } }],
       cancellation_terms: cancellationTerms(),

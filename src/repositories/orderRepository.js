@@ -1,6 +1,6 @@
 /** Orders are only ever read or changed for the buyer app that placed them. */
 const ORDER_SQL = `SELECT o.order_id, o.order_status, to_char(o.visit_date, 'YYYY-MM-DD') AS visit_date, o.entry_code, o.billing_name, o.billing_email,
-    o.billing_phone, o.buyer_payment_reference, o.paid_amount, o.buyer_app_terms, o.created_at, o.updated_at
+    o.billing_phone, o.buyer_payment_reference, o.paid_amount, o.buyer_app_terms, o.created_at, o.updated_at, o.tag_booking_id
   FROM orders o JOIN buyer_transactions t USING (transaction_id) WHERE t.buyer_app_id = $1`;
 
 async function readOrder(db, row) {
@@ -12,6 +12,7 @@ async function readOrder(db, row) {
   const cancellations = await db.query("SELECT refund_amount, fee_amount FROM order_cancellations WHERE order_id = $1 ORDER BY cancellation_id", [row.order_id]);
   return {
     orderId: row.order_id,
+    tagBookingId: row.tag_booking_id,
     status: row.order_status,
     visitDate: row.visit_date,
     entryCode: row.entry_code,
@@ -58,10 +59,10 @@ function createOrderRepository(pool) {
       await inTransaction(async (client) => {
         const inserted = await client.query(
           `INSERT INTO orders (order_id, transaction_id, quote_id, visit_date, entry_code, billing_name, billing_email, billing_phone,
-                               buyer_payment_reference, paid_amount, buyer_app_terms)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (transaction_id) DO NOTHING`,
+                               buyer_payment_reference, paid_amount, buyer_app_terms, tag_booking_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (transaction_id) DO NOTHING`,
           [order.orderId, context.transaction_id, order.quoteId, order.visitDate, order.entryCode, order.billing.name, order.billing.email || null,
-            order.billing.phone || null, order.paymentReference, order.paidAmount, order.buyerAppTerms ? JSON.stringify(order.buyerAppTerms) : null]
+            order.billing.phone || null, order.paymentReference, order.paidAmount, order.buyerAppTerms ? JSON.stringify(order.buyerAppTerms) : null, order.tagBookingId]
         );
         if (!inserted.rowCount) return;
         for (const line of order.lines) {
@@ -83,7 +84,7 @@ function createOrderRepository(pool) {
         const find = async () => (await client.query(`${ORDER_SQL} AND o.order_id = $2 FOR UPDATE OF o`, [context.bap_id, String(orderId)])).rows[0];
         const order = await readOrder(client, await find());
         if (!order) return { order: null };
-        const plan = decide(order)?.cancellation;
+        const plan = (await decide(order))?.cancellation;
         if (!plan) return { order };
         for (const line of plan.lines) {
           await client.query("UPDATE order_lines SET cancelled_quantity = cancelled_quantity + $3 WHERE order_id = $1 AND catalog_item_id = $2", [order.orderId, line.catalogItemId, line.quantity]);
