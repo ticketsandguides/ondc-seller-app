@@ -1,0 +1,72 @@
+// The real handlers together, from select to cancel, with memory in place of the database.
+const test = require("node:test");
+const assert = require("node:assert");
+const { createActions } = require("../src/actions");
+
+const listings = [{ id: 7, title: "Festival", price: 1000, childPrice: 350, platformFeeMode: "FROM_TOTAL", platformFeeRate: 0 }];
+const context = { transaction_id: "t1", message_id: "m1", bap_id: "buyer.example.com" };
+
+function repositories() {
+  let quote = null, order = null;
+  return {
+    quotes: {
+      async saveQuote(c, q) { quote = { ...q, quoteId: "q1" }; },
+      async latestQuote() { return quote; },
+    },
+    orders: {
+      async findByTransaction() { return order; },
+      async findById(c, id) { return order && order.orderId === id && c.bap_id === context.bap_id ? order : null; },
+      async createOrder(c, created) {
+        order ||= { ...created, status: "ACTIVE", cancellations: [], createdAt: "2026-12-20T10:00:00.000Z", updatedAt: "2026-12-20T10:00:00.000Z", lines: created.lines.map((l) => ({ ...l, cancelledQuantity: 0 })) };
+        return order;
+      },
+      async changeOrder(c, id, reason, decide) {
+        const current = await this.findById(c, id);
+        if (!current) return { order: null };
+        const plan = decide(current)?.cancellation;
+        if (plan) {
+          for (const line of plan.lines) current.lines.find((l) => l.catalogItemId === line.catalogItemId).cancelledQuantity += line.quantity;
+          current.cancellations.push({ feeAmount: plan.feeAmount, refundAmount: plan.refundAmount });
+          if (plan.cancelsOrder) current.status = "CANCELLED";
+        }
+        return { order: current };
+      },
+      async saveRatings() {},
+    },
+  };
+}
+
+const items = [{ id: "L7-adult", quantity: { selected: { count: 2 } } }, { id: "L7-child", quantity: { selected: { count: 1 } } }];
+const billing = { name: "Asha", email: "asha@example.com" };
+
+test("a purchase from select to cancellation", async () => {
+  const actions = createActions({ supportEmail: "help@example.com", supportUrl: "https://example.com" }, repositories(), async () => listings);
+  assert.ok(Object.values(actions).every((handler) => typeof handler === "function"));
+  const run = (action, message) => actions[action]({ context, message });
+  const order = { provider: { id: "TAG" }, items };
+
+  assert.strictEqual((await run("select", { order })).message.order.quote.price.value, "2350.00");
+  assert.strictEqual((await run("init", { order: { ...order, billing } })).message.order.payments[0].status, "NOT_PAID");
+
+  const paid = { ...order, billing, payments: [{ status: "PAID", collected_by: "BAP", params: { transaction_id: "pay-1", amount: "2350.00" } }] };
+  const confirmed = (await run("confirm", { order: paid })).message.order;
+  assert.strictEqual(confirmed.status, "ACTIVE");
+  assert.ok(confirmed.fulfillments[0].stops[0].authorization.token.length > 100);
+  assert.strictEqual((await run("confirm", { order: paid })).message.order.id, confirmed.id);
+
+  const stranger = await actions.status({ context: { ...context, bap_id: "other.example.com" }, message: { order_id: confirmed.id } });
+  assert.strictEqual(stranger.error.code, "93208");
+
+  const update = (code) => run("update", { update_target: "order.items", order: { cancellation: { reason: { id: "1", descriptor: { code } } }, items: [{ id: "L7-child", quantity: { selected: { count: 0 } } }] } });
+  assert.strictEqual((await update("SOFT_CANCEL")).message.order.status, "SOFT_CANCEL");
+  assert.strictEqual((await run("status", { order_id: confirmed.id })).message.order.quote.price.value, "2350.00", "a soft cancel changes nothing");
+  assert.strictEqual((await update("CONFIRM_CANCEL")).message.order.status, "ACTIVE");
+
+  const cancelled = (await run("cancel", { order_id: confirmed.id, descriptor: { code: "CONFIRM_CANCEL" } })).message.order;
+  assert.strictEqual(cancelled.status, "CANCELLED");
+  assert.strictEqual(cancelled.fulfillments[0].stops[0].authorization.status, "VOID");
+  assert.strictEqual((await run("cancel", { order_id: confirmed.id, descriptor: { code: "CONFIRM_CANCEL" } })).error.code, "93207");
+
+  assert.strictEqual((await run("rating", { order_id: confirmed.id, ratings: [{ rating_category: "FULFILLMENT", id: "F1", value: "4" }] })).error, undefined);
+  assert.strictEqual((await run("support", { support: { ref_id: confirmed.id } })).message.support.email, "help@example.com");
+});

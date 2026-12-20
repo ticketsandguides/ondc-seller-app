@@ -1,0 +1,110 @@
+/** Orders are only ever read or changed for the buyer app that placed them. */
+const ORDER_SQL = `SELECT o.order_id, o.order_status, to_char(o.visit_date, 'YYYY-MM-DD') AS visit_date, o.entry_code, o.billing_name, o.billing_email,
+    o.billing_phone, o.buyer_payment_reference, o.paid_amount, o.buyer_app_terms, o.created_at, o.updated_at
+  FROM orders o JOIN buyer_transactions t USING (transaction_id) WHERE t.buyer_app_id = $1`;
+
+async function readOrder(db, row) {
+  if (!row) return null;
+  const lines = await db.query(
+    "SELECT catalog_item_id, tag_listing_id, listing_title, ticket_type, quantity, cancelled_quantity, unit_price FROM order_lines WHERE order_id = $1 ORDER BY order_line_id",
+    [row.order_id]
+  );
+  const cancellations = await db.query("SELECT refund_amount, fee_amount FROM order_cancellations WHERE order_id = $1 ORDER BY cancellation_id", [row.order_id]);
+  return {
+    orderId: row.order_id,
+    status: row.order_status,
+    visitDate: row.visit_date,
+    entryCode: row.entry_code,
+    billing: { name: row.billing_name, ...(row.billing_email ? { email: row.billing_email } : {}), ...(row.billing_phone ? { phone: row.billing_phone } : {}) },
+    paymentReference: row.buyer_payment_reference,
+    paidAmount: row.paid_amount,
+    buyerAppTerms: row.buyer_app_terms,
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString(),
+    lines: lines.rows.map((l) => ({ catalogItemId: l.catalog_item_id, listingId: l.tag_listing_id, title: l.listing_title, ticketType: l.ticket_type,
+      quantity: l.quantity, cancelledQuantity: l.cancelled_quantity, unitPrice: l.unit_price })),
+    cancellations: cancellations.rows.map((c) => ({ refundAmount: c.refund_amount, feeAmount: c.fee_amount })),
+  };
+}
+
+function createOrderRepository(pool) {
+  const inTransaction = async (work) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await work(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
+
+  const findByTransaction = async (context) =>
+    readOrder(pool, (await pool.query(`${ORDER_SQL} AND o.transaction_id = $2`, [context.bap_id, context.transaction_id])).rows[0]);
+
+  return {
+    findByTransaction,
+
+    async findById(context, orderId) {
+      return readOrder(pool, (await pool.query(`${ORDER_SQL} AND o.order_id = $2`, [context.bap_id, String(orderId)])).rows[0]);
+    },
+
+    /** one order per transaction: a second confirm gets the order that already exists */
+    async createOrder(context, order) {
+      await inTransaction(async (client) => {
+        const inserted = await client.query(
+          `INSERT INTO orders (order_id, transaction_id, quote_id, visit_date, entry_code, billing_name, billing_email, billing_phone,
+                               buyer_payment_reference, paid_amount, buyer_app_terms)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (transaction_id) DO NOTHING`,
+          [order.orderId, context.transaction_id, order.quoteId, order.visitDate, order.entryCode, order.billing.name, order.billing.email || null,
+            order.billing.phone || null, order.paymentReference, order.paidAmount, order.buyerAppTerms ? JSON.stringify(order.buyerAppTerms) : null]
+        );
+        if (!inserted.rowCount) return;
+        for (const line of order.lines) {
+          await client.query(
+            "INSERT INTO order_lines (order_id, catalog_item_id, tag_listing_id, listing_title, ticket_type, quantity, unit_price) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            [order.orderId, line.catalogItemId, line.listingId, line.title, line.ticketType, line.quantity, line.unitPrice]
+          );
+        }
+      });
+      return findByTransaction(context);
+    },
+
+    /**
+     * Runs decide(order) while the order row is locked, so two cancellations cannot both be paid out.
+     * decide returns { cancellation } to carry it out, or anything else to change nothing.
+     */
+    async changeOrder(context, orderId, reasonId, decide) {
+      return inTransaction(async (client) => {
+        const find = async () => (await client.query(`${ORDER_SQL} AND o.order_id = $2 FOR UPDATE OF o`, [context.bap_id, String(orderId)])).rows[0];
+        const order = await readOrder(client, await find());
+        if (!order) return { order: null };
+        const plan = decide(order)?.cancellation;
+        if (!plan) return { order };
+        for (const line of plan.lines) {
+          await client.query("UPDATE order_lines SET cancelled_quantity = cancelled_quantity + $3 WHERE order_id = $1 AND catalog_item_id = $2", [order.orderId, line.catalogItemId, line.quantity]);
+        }
+        await client.query("INSERT INTO order_cancellations (order_id, cancellation_reason_id, refund_amount, fee_amount) VALUES ($1, $2, $3, $4)",
+          [order.orderId, reasonId || null, plan.refundAmount, plan.feeAmount]);
+        await client.query("UPDATE orders SET order_status = $2, updated_at = now() WHERE order_id = $1", [order.orderId, plan.cancelsOrder ? "CANCELLED" : "ACTIVE"]);
+        return { order: await readOrder(client, await find()) };
+      });
+    },
+
+    async saveRatings(orderId, ratings) {
+      for (const rating of ratings) {
+        await pool.query(
+          `INSERT INTO order_ratings (order_id, rating_category, rated_id, rating_value) VALUES ($1, $2, $3, $4)
+           ON CONFLICT (order_id, rating_category, rated_id) DO UPDATE SET rating_value = EXCLUDED.rating_value, rated_at = now()`,
+          [orderId, rating.category, rating.ratedId, rating.value]
+        );
+      }
+    },
+  };
+}
+
+module.exports = { createOrderRepository };

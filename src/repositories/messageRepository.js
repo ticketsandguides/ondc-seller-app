@@ -14,6 +14,10 @@ const createMessageRepository = (pool) => ({
     return result.rowCount === 1;
   },
 
+  async purgeOlderThan(days) {
+    return (await pool.query("DELETE FROM network_messages WHERE recorded_at < now() - make_interval(days => $1)", [days])).rowCount;
+  },
+
   async recordOutgoing(context, action, payload, failureReason = null) {
     await pool.query(
       `INSERT INTO network_messages (transaction_id, message_id, action, direction, delivery_status, failure_reason, payload)

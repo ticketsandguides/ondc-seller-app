@@ -1,0 +1,30 @@
+/** What cancelling costs. Pure: the order, how many tickets of each item are to remain, and the time. */
+const { refuse } = require("./errors");
+const { refundTerms } = require("./cancellationPolicy");
+const { toPaise, toRupees } = require("./money");
+
+/** keep: Map of catalog_item_id -> tickets that remain; an item not named keeps all of its tickets */
+function planCancellation(order, keep, now = new Date()) {
+  if (order.status !== "ACTIVE") return refuse("cancellationNotAllowed");
+  const terms = refundTerms(order.visitDate, now);
+  if (!terms.open) return refuse("cancellationClosed");
+
+  const lines = [];
+  for (const [itemId, remaining] of keep) {
+    const line = order.lines.find((l) => l.catalogItemId === itemId);
+    const active = line ? line.quantity - line.cancelledQuantity : 0;
+    if (!line || !Number.isInteger(remaining) || remaining < 0 || remaining > active) return refuse("cancellationNotAllowed");
+    if (remaining < active) lines.push({ catalogItemId: itemId, quantity: active - remaining, valuePaise: toPaise(line.unitPrice) * (active - remaining) });
+  }
+  if (!lines.length) return refuse("cancellationNotAllowed");
+
+  const value = lines.reduce((sum, l) => sum + l.valuePaise, 0);
+  const refund = Math.round(value * terms.refundShare);
+  const left = order.lines.reduce((sum, l) => sum + l.quantity - l.cancelledQuantity, 0) - lines.reduce((sum, l) => sum + l.quantity, 0);
+  return { cancellation: { lines, refundAmount: toRupees(refund), feeAmount: toRupees(value - refund), cancelsOrder: left === 0 } };
+}
+
+/** every remaining ticket */
+const keepNone = (order) => new Map(order.lines.filter((l) => l.quantity > l.cancelledQuantity).map((l) => [l.catalogItemId, 0]));
+
+module.exports = { planCancellation, keepNone };

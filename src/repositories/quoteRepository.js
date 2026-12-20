@@ -24,6 +24,29 @@ const createQuoteRepository = (pool) => ({
       client.release();
     }
   },
+
+  /** the newest quote of this buyer app's transaction, or null */
+  async latestQuote(context) {
+    const { rows } = await pool.query(
+      `SELECT q.quote_id, to_char(q.visit_date, 'YYYY-MM-DD') AS visit_date, q.total_amount, q.valid_until
+         FROM quotes q JOIN buyer_transactions t USING (transaction_id)
+        WHERE q.transaction_id = $1 AND t.buyer_app_id = $2
+        ORDER BY q.created_at DESC LIMIT 1`,
+      [context.transaction_id, context.bap_id]
+    );
+    if (!rows[0]) return null;
+    const lines = await pool.query(
+      "SELECT catalog_item_id, tag_listing_id, ticket_type, quantity, unit_price FROM quote_lines WHERE quote_id = $1 ORDER BY quote_line_id",
+      [rows[0].quote_id]
+    );
+    return {
+      quoteId: rows[0].quote_id,
+      visitDate: rows[0].visit_date,
+      totalAmount: rows[0].total_amount,
+      validUntil: rows[0].valid_until,
+      lines: lines.rows.map((l) => ({ catalogItemId: l.catalog_item_id, listingId: l.tag_listing_id, ticketType: l.ticket_type, quantity: l.quantity, unitPrice: l.unit_price })),
+    };
+  },
 });
 
 module.exports = { createQuoteRepository };

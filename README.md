@@ -46,14 +46,25 @@ npm run dev
 | `network_messages` | One message received or sent, with its payload and delivery result |
 | `quotes` | The price offered for a selection |
 | `quote_lines` | One ticket type in a quote |
+| `orders` | A confirmed purchase |
+| `order_lines` | One ticket type in an order, with how many were cancelled |
+| `order_cancellations` | One cancellation carried out, with refund and charge |
+| `order_ratings` | One rating of an order |
 | `schema_migrations` | One applied migration |
 
-## Status
+## Order rules
 
-- `search` and `select` work. `init`, `confirm`, `status`, `cancel`, `update`, `rating` and `support` answer "not implemented".
-- `select` does not check remaining places, days or sessions, and offers no add-ons.
-- Messages are kept without a time limit. Set a retention period before `init`, which carries the buyer's personal details.
-- No request rate limiting yet.
+- `confirm` needs an unexpired quote for the same tickets and a payment the buyer app states as PAID, equal to the quote to the paisa. One order per transaction.
+- Cancellation follows the website: full refund more than 7 days before the visit day, half down to 72 hours, nothing after; closed once the day starts.
+- `cancel` cancels every remaining ticket; `update` cancels some. `SOFT_CANCEL` only quotes the charge.
+- An order is readable and changeable only by the buyer app that placed it.
+
+## Not done yet
+
+- **Orders are not passed to TAG**: no capacity is held, no curator is told, and the ticket check-in does not recognise these QR codes.
+- Remaining places, available days and session times are not checked. There are no add-ons.
+- The buyer app collects the money and pays any refund. Settlement and issue (IGM) flows are not built.
+- No request rate limiting.
 
 ## Before going live
 

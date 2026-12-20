@@ -3,6 +3,7 @@ const { load, missing } = require("./config");
 const { createPool } = require("./db/pool");
 const { createMessageRepository } = require("./repositories/messageRepository");
 const { createQuoteRepository } = require("./repositories/quoteRepository");
+const { createOrderRepository } = require("./repositories/orderRepository");
 const { createActions } = require("./actions");
 const { createApp } = require("./http/app");
 
@@ -15,8 +16,17 @@ if (absent.length) {
 const config = load();
 const pool = createPool();
 pool.on("error", (error) => console.error("Database connection lost:", error.message));
+const messages = createMessageRepository(pool);
 const app = createApp(config, {
-  actions: createActions(config, { quotes: createQuoteRepository(pool) }),
-  messages: createMessageRepository(pool),
+  actions: createActions(config, { quotes: createQuoteRepository(pool), orders: createOrderRepository(pool) }),
+  messages,
 });
+
+// stored messages carry buyers' details: they are deleted when their retention period ends
+const purge = () => messages.purgeOlderThan(config.messageRetentionDays)
+  .then((count) => count && console.log(`Deleted ${count} stored messages older than ${config.messageRetentionDays} days`))
+  .catch((error) => console.error("Could not delete old messages:", error.message));
+purge();
+setInterval(purge, 24 * 3600 * 1000).unref();
+
 app.listen(config.port, config.host, () => console.log(`ONDC seller app listening on port ${config.port} (${config.domain})`));

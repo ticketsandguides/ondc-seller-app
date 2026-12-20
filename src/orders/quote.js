@@ -1,18 +1,10 @@
 /** Prices what a buyer selected. Pure: listings and the request in, a priced quote or an ONDC error out. */
 const { customerPrice, onSale } = require("../catalog/build");
+const { refuse } = require("./errors");
+const { toPaise, toRupees } = require("./money");
 
 const MAX_PER_TICKET_TYPE = 10;
 const VALID_MINUTES = 15;
-
-const ERRORS = {
-  unavailable: { code: "93202", message: "Selected experience is not available" },
-  quantity: { code: "93203", message: `Choose between 1 and ${MAX_PER_TICKET_TYPE} tickets of each type, without repeating one` },
-  date: { code: "93204", message: "The experience cannot be booked for that date" },
-};
-const refuse = (kind) => ({ error: { type: "DOMAIN-ERROR", ...ERRORS[kind] } });
-
-const paise = (rupees) => Math.round(Number(rupees) * 100);
-const rupees = (value) => (value / 100).toFixed(2);
 
 function priceSelection(listings, order, now = new Date()) {
   if (order?.provider?.id !== "TAG" || !Array.isArray(order.items) || !order.items.length) return refuse("unavailable");
@@ -34,13 +26,13 @@ function priceSelection(listings, order, now = new Date()) {
     seen.add(item.id);
     lines.push({
       catalogItemId: item.id, listingId: listing.id, ticketType: match[2].toUpperCase(), title: listing.title, quantity,
-      unitPrice: rupees(paise(unit)), lineAmount: rupees(paise(unit) * quantity),
+      unitPrice: toRupees(toPaise(unit)), lineAmount: toRupees(toPaise(unit) * quantity),
     });
   }
   return {
     quote: {
       visitDate, lines,
-      totalAmount: rupees(lines.reduce((sum, line) => sum + paise(line.lineAmount), 0)),
+      totalAmount: toRupees(lines.reduce((sum, line) => sum + toPaise(line.lineAmount), 0)),
       validUntil: new Date(now.getTime() + VALID_MINUTES * 60000),
       validFor: `PT${VALID_MINUTES}M`,
     },
