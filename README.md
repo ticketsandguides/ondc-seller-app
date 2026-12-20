@@ -63,7 +63,7 @@ Listings are read from TAG's public API. Price, availability, booking and cancel
 
 ## Order rules
 
-- Any buyer app on the network may search, select and init. Only those listed in `APPROVED_BUYER_APPS` may confirm, because TAG is not paid until settlement.
+- Any registered buyer app may order, as ONDC expects. `APPROVED_BUYER_APPS` can limit `confirm` to named ones: TAG is not paid until settlement, which is not built.
 - `confirm` needs an unexpired quote for the same tickets and a payment the buyer app states as PAID, equal to the quote to the paisa. One order per transaction.
 - Cancellation follows the website: full refund more than 7 days before the visit day, half down to 72 hours, nothing after; closed once the day starts.
 - `cancel` cancels every remaining ticket; `update` cancels some. `SOFT_CANCEL` only quotes the charge.

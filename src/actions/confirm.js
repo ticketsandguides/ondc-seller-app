@@ -11,8 +11,8 @@ const { refused } = require("./select");
 const createConfirm = (config, { quotes, orders }, tag) => async ({ context, message }) => {
   let order = await orders.findByTransaction(context);
   if (!order) {
-    // the money is collected by the buyer app, so only buyer apps TAG has agreed terms with may book
-    if (!config.approvedBuyerApps.includes(context.bap_id)) return refused(message?.order, refuse("buyerNotApproved").error);
+    // the money is collected by the buyer app: confirm can be limited to named ones (APPROVED_BUYER_APPS)
+    if (config.approvedBuyerApps?.length && !config.approvedBuyerApps.includes(context.bap_id)) return refused(message?.order, refuse("buyerNotApproved").error);
     const quote = await quotes.latestQuote(context);
     const { confirmation, error } = checkConfirmation(message?.order, quote);
     if (error) return refused(message?.order, error);
