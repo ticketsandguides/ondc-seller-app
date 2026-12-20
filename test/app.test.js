@@ -36,7 +36,7 @@ test("unsigned, altered or unknown requests are refused", async (t) => {
 });
 
 test("an action that is not built answers NACK", async (t) => {
-  const r = await call(t, "/search", { context });
+  const r = await call(t, "/select", { context: { ...context, action: "select" } });
   assert.strictEqual(r.body.message.ack.status, "NACK");
 });
 

@@ -16,6 +16,10 @@ function load(env = process.env) {
     lookupUrl: env.ONDC_LOOKUP_URL || "https://preprod.registry.ondc.org/v2.0/lookup",
     domain: env.DOMAIN || "ONDC:TRV14",
     country: env.COUNTRY || "IND",
+    host: env.HOST || "127.0.0.1",
+    catalogApiUrl: (env.CATALOG_API_URL || "https://dev.ticketsandguides.com/api").replace(/\/$/, ""),
+    publicSiteApiUrl: env.PUBLIC_API_URL || "https://dev.ticketsandguides.com",
+    termsUrl: env.TERMS_URL || "https://ticketsandguides.com/terms",
   };
 }
 

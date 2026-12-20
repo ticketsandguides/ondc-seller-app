@@ -9,4 +9,4 @@ if (absent.length) {
 }
 
 const config = load();
-createApp(config).listen(config.port, () => console.log(`ONDC seller app listening on port ${config.port} (${config.domain})`));
+createApp(config).listen(config.port, config.host, () => console.log(`ONDC seller app listening on port ${config.port} (${config.domain})`));

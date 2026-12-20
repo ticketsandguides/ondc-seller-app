@@ -1,0 +1,49 @@
+name: Deploy ONDC seller app (preprod)
+
+on:
+  push:
+    branches: [ dev ]
+
+concurrency:
+  group: deploy-seller-preprod
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+      - name: Deploy over SSH
+        env:
+          HOST: ${{ secrets.SERVER_IP }}
+          USER: ${{ secrets.SERVER_USER }}
+        run: |
+          # .env, node_modules and logs/ on the server are kept
+          rsync -az -e "ssh -o StrictHostKeyChecking=no" --delete \
+            --exclude '.git' --exclude '.env' --exclude 'node_modules' --exclude 'logs' \
+            ./ $USER@$HOST:~/projects/ondc-seller-app/
+          ssh -o StrictHostKeyChecking=no $USER@$HOST 'bash -s' << 'EOF'
+            set -e
+            export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+            cd ~/projects/ondc-seller-app
+            npm ci --omit=dev
+            pm2 describe seller-9004 > /dev/null 2>&1 && pm2 restart seller-9004 --update-env || pm2 start src/server.js --name seller-9004
+            pm2 save
+            for i in $(seq 1 20); do curl -sf http://127.0.0.1:9004/health > /dev/null && exit 0; sleep 2; done
+            echo "Health check failed"; pm2 logs seller-9004 --lines 40 --nostream; exit 1
+          EOF

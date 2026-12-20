@@ -3,7 +3,7 @@ const { answerChallenge, signRequestId } = require("./ondc/crypto");
 const { createLookup } = require("./ondc/registry");
 const { ack, nack, requireSignature, callbackUrl, sendCallback } = require("./ondc/protocol");
 
-function createApp(config, { actions = require("./actions"), lookup = createLookup(config), send = sendCallback } = {}) {
+function createApp(config, { actions = require("./actions").createActions(config), lookup = createLookup(config), send = sendCallback } = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "1mb", verify: (req, res, buffer) => { req.rawBody = buffer.toString("utf8"); } }));
@@ -43,7 +43,7 @@ function createApp(config, { actions = require("./actions"), lookup = createLook
       res.json(ack());
       Promise.resolve()
         .then(() => handler(req.body))
-        .then((payload) => send(config, context, action, payload))
+        .then((payload) => payload && send(config, context, action, payload).then(() => console.log(`on_${action} sent (transaction ${context.transaction_id})`)))
         .catch((error) => console.error(`on_${action} failed (transaction ${context.transaction_id}):`, error.message));
     });
   }
