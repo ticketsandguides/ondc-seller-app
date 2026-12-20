@@ -59,6 +59,15 @@ test("a request is acknowledged, replied to once, and a repeat is not processed 
   assert.deepStrictEqual(messages.outgoing, [{ action: "search", failure: undefined }]);
 });
 
+test("a doubled slash in front of the action is accepted", async (t) => {
+  const { call } = await start(t, { search: async () => null });
+  assert.strictEqual((await call("//search", { context })).body.message.ack.status, "ACK");
+});
+
+test("the address given to buyer apps has no trailing slash", () => {
+  assert.strictEqual(require("../src/config").load({ SUBSCRIBER_URL: "https://seller.example.com/" }).subscriberUrl, "https://seller.example.com");
+});
+
 test("replies go only to the buyer app's own HTTPS address", () => {
   assert.strictEqual(callbackUrl(context, "search"), "https://buyer.example.com/ondc/on_search");
   for (const bap_uri of ["http://buyer.example.com", "https://127.0.0.1", "https://buyer.example.com.evil.test"]) {

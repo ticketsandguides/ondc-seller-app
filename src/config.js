@@ -7,7 +7,8 @@ function load(env = process.env) {
     port: Number(env.PORT) || 9004,
     subscriberId: env.SUBSCRIBER_ID,
     uniqueKeyId: env.UNIQUE_KEY_ID,
-    subscriberUrl: env.SUBSCRIBER_URL,
+    // buyer apps add "/select" and the like to this, so it carries no trailing slash
+    subscriberUrl: env.SUBSCRIBER_URL && env.SUBSCRIBER_URL.replace(/\/+$/, ""),
     signingPrivateKey: env.SIGNING_PRIVATE_KEY,
     signingPublicKey: env.SIGNING_PUBLIC_KEY,
     encryptionPrivateKey: env.ENCRYPTION_PRIVATE_KEY,
