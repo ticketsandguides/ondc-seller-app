@@ -1,0 +1,9 @@
+node_modules/
+logs/
+*.log
+.env
+.env.*
+!.env.example
+*.pem
+keys.txt
+env.txt

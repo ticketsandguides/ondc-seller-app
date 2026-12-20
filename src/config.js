@@ -1,0 +1,24 @@
+require("./env");
+
+const REQUIRED = ["SUBSCRIBER_ID", "UNIQUE_KEY_ID", "SUBSCRIBER_URL", "SIGNING_PRIVATE_KEY", "SIGNING_PUBLIC_KEY", "ENCRYPTION_PRIVATE_KEY", "ONDC_PUBLIC_KEY"];
+
+function load(env = process.env) {
+  return {
+    port: Number(env.PORT) || 9010,
+    subscriberId: env.SUBSCRIBER_ID,
+    uniqueKeyId: env.UNIQUE_KEY_ID,
+    subscriberUrl: env.SUBSCRIBER_URL,
+    signingPrivateKey: env.SIGNING_PRIVATE_KEY,
+    signingPublicKey: env.SIGNING_PUBLIC_KEY,
+    encryptionPrivateKey: env.ENCRYPTION_PRIVATE_KEY,
+    ondcPublicKey: env.ONDC_PUBLIC_KEY,
+    requestId: env.REQUEST_ID,
+    lookupUrl: env.ONDC_LOOKUP_URL || "https://preprod.registry.ondc.org/v2.0/lookup",
+    domain: env.DOMAIN || "ONDC:TRV14",
+    country: env.COUNTRY || "IND",
+  };
+}
+
+const missing = (env = process.env) => REQUIRED.filter((name) => !env[name]);
+
+module.exports = { load, missing };
