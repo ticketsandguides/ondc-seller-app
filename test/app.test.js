@@ -11,7 +11,7 @@ const keys = () => {
 };
 const seller = { ...keys(), subscriberId: "seller.example.com", uniqueKeyId: "s1", subscriberUrl: "https://seller.example.com", domain: "ONDC:TRV14", requestId: "req-1" };
 const buyer = { ...keys(), subscriberId: "buyer.example.com", uniqueKeyId: "b1" };
-const context = { action: "search", domain: "ONDC:TRV14", bap_id: buyer.subscriberId, bap_uri: "https://buyer.example.com/ondc", transaction_id: "t1", message_id: "m1" };
+const context = { action: "search", domain: "ONDC:TRV14", version: "2.0.0", bap_id: buyer.subscriberId, bap_uri: "https://buyer.example.com/ondc", transaction_id: "t1", message_id: "m1" };
 
 async function call(t, path, body, { actions, signer = buyer, tamper } = {}) {
   const sent = [];

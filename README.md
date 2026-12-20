@@ -2,6 +2,11 @@
 
 A seller app (BPP) for the ONDC network, domain `ONDC:TRV14`. Node 18 or later.
 
+## References
+
+- [ONDC TRV14 2.0.0 specification](https://ondc-official.github.io/mobility-specification/?branch=release-TRV14-2.0.0), flow "Unreserved Entry Pass - Purchase Journey (Culture-Heritage)". Example requests and replies are in the `release-TRV14-2.0.0` branch of github.com/ondc-official/mobility-specification, under `api/components/examples/unreserved-entry-pass`.
+- [ONDC network transaction specifications](https://ondc-official.github.io/ONDC-NTS-Specifications/)
+
 ## Start
 
 ```
@@ -34,5 +39,5 @@ npm run dev
 ## Before registering with ONDC
 
 - Use this app's own subscriber id and keys, not the buyer app's.
-- Confirm the registry lookup request and response against the current ONDC documentation; it has not been tried against the live registry.
+- The registry lookup was tried against the pre-production registry, where `sellerpreprod.ticketsandguides.com` is SUBSCRIBED.
 - Confirm that each buyer app's `bap_uri` is on its `bap_id` host. Replies to any other host are refused.

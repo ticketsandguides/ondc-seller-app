@@ -31,7 +31,7 @@ function createApp(config, { actions = require("./actions"), lookup = createLook
   for (const [action, handler] of Object.entries(actions)) {
     app.post(`/${action}`, signed, (req, res) => {
       const context = req.body.context || {};
-      if (context.action !== action || context.domain !== config.domain || !context.transaction_id || !context.message_id) {
+      if (context.action !== action || context.domain !== config.domain || context.version !== "2.0.0" || !context.transaction_id || !context.message_id) {
         return res.status(400).json(nack("30000", "Invalid context"));
       }
       try {
