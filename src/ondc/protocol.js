@@ -37,6 +37,7 @@ async function sendCallback(config, context, action, payload, fetchImpl = fetch)
     context: { ...context, action: `on_${action}`, bpp_id: config.subscriberId, bpp_uri: config.subscriberUrl, timestamp: new Date().toISOString() },
     ...payload,
   });
+  const sent = JSON.parse(body);
   const response = await fetchImpl(callbackUrl(context, action), {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: authorizationHeader(body, config) },
@@ -44,8 +45,8 @@ async function sendCallback(config, context, action, payload, fetchImpl = fetch)
     redirect: "error",
     signal: AbortSignal.timeout(15000),
   });
-  if (!response.ok) throw new Error(`buyer app answered ${response.status}`);
-  return JSON.parse(body);
+  if (!response.ok) throw Object.assign(new Error(`buyer app answered ${response.status}`), { sent });
+  return sent;
 }
 
 module.exports = { ack, nack, requireSignature, callbackUrl, sendCallback };

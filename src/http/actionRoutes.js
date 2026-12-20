@@ -27,7 +27,7 @@ function actionRoutes(config, { actions, lookup, send, messages }) {
       await messages.recordOutgoing(context, action, sent || payload);
       console.log(`on_${action} sent (transaction ${context.transaction_id})`);
     } catch (error) {
-      await messages.recordOutgoing(context, action, payload, error.message);
+      await messages.recordOutgoing(context, action, error.sent || payload, error.message);
       throw error;
     }
   };
