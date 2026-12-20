@@ -25,6 +25,8 @@ function load(env = process.env) {
     requestsPerMinute: Number(env.REQUESTS_PER_MINUTE) || 1200,
     catalogApiUrl: (env.CATALOG_API_URL || "https://dev.ticketsandguides.com/api").replace(/\/$/, ""),
     channelKey: env.SELLER_CHANNEL_KEY,
+    // buyer apps whose "PAID" is trusted: only they can confirm an order. None listed means no orders.
+    approvedBuyerApps: String(env.APPROVED_BUYER_APPS || "").split(",").map((id) => id.trim()).filter(Boolean),
     publicSiteApiUrl: env.PUBLIC_API_URL || "https://dev.ticketsandguides.com",
     termsUrl: env.TERMS_URL || "https://ticketsandguides.com/terms",
   };

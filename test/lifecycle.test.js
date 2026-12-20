@@ -50,7 +50,7 @@ const billing = { name: "Asha", email: "asha@example.com" };
 
 test("a purchase from select to cancellation", async () => {
   const tag = tagFake();
-  const actions = createActions({ supportEmail: "help@example.com", supportUrl: "https://example.com" }, repositories(), { tag });
+  const actions = createActions({ supportEmail: "help@example.com", supportUrl: "https://example.com", approvedBuyerApps: [context.bap_id] }, repositories(), { tag });
   assert.ok(Object.entries(actions).every(([name, handler]) => name === "track" || typeof handler === "function"));
   const run = (action, message) => actions[action]({ context, message });
   const order = { provider: { id: "TAG" }, items };
@@ -83,4 +83,12 @@ test("a purchase from select to cancellation", async () => {
 
   assert.strictEqual((await run("rating", { order_id: confirmed.id, ratings: [{ rating_category: "FULFILLMENT", id: "F1", value: "4" }] })).error, undefined);
   assert.strictEqual((await run("support", { support: { ref_id: confirmed.id } })).message.support.email, "help@example.com");
+});
+
+test("a buyer app that is not approved cannot book", async () => {
+  const tag = tagFake();
+  const actions = createActions({ approvedBuyerApps: ["someone-else.example.com"] }, repositories(), { tag });
+  const reply = await actions.confirm({ context, message: { order: { provider: { id: "TAG" }, items, billing } } });
+  assert.strictEqual(reply.error.code, "31002");
+  assert.strictEqual(tag.bookings.length, 0);
 });
