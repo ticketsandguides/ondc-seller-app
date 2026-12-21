@@ -2,7 +2,8 @@
  * TAG listings as an ONDC TRV14 catalogue: one provider, one location and one parent item per listing, one child item per ticket type.
  * TAG sells its own experiences and events, not monument or museum tickets, so they are listed under the ONDC categories for those two.
  */
-const { istDay, startOfDay, endOfDay } = require("../orders/visitTime");
+const { istDay, istClock, clockOf, atClock, startOfDay, endOfDay } = require("../orders/visitTime");
+const { fulfillmentId } = require("../orders/fulfillmentIds");
 
 const CATEGORIES = {
   experiences: { id: "C1", name: "Experiences", code: "EXPERIENCE" },
@@ -17,7 +18,10 @@ function customerPrice(price, listing) {
   return String(Math.round((value + Math.round(value * rate) / 100) * 100) / 100);
 }
 
-const onSale = (listing, day) => !listing.pricePlan?.soldOut && !(listing.eventEndDate && listing.eventEndDate < day) && customerPrice(listing.price, listing) !== null;
+const onSale = (listing, day, lastDay = day) => !listing.pricePlan?.soldOut && !(listing.eventEndDate && istDay(listing.eventEndDate) < day) && !(listing.eventStartDate && istDay(listing.eventStartDate) > lastDay) && customerPrice(listing.price, listing) !== null;
+
+/** the start times of a listing that can be read, earliest first, as "HH:MM" */
+const clocksOf = (listing) => [...new Set((listing.timeSlots || []).map(clockOf).filter(Boolean))].sort();
 
 function itemsFor(listing, config) {
   const parent = `L${listing.id}`;
@@ -30,7 +34,7 @@ function itemsFor(listing, config) {
     long_desc: String(listing.description || listing.shortDescription || listing.title),
     ...(image ? { images: [{ url: image, size_type: "md" }] } : {}),
   });
-  const shared = { location_ids: [parent], category_ids: [categoryOf(listing).id], fulfillment_ids: [`F${listing.id}`] };
+  const shared = { location_ids: [parent], category_ids: [categoryOf(listing).id], fulfillment_ids: listing.fulfillmentsOffered.map((f) => f.id) };
   const items = [{ id: parent, descriptor: descriptor(listing.title, "ABSTRACT"), ...shared }];
   for (const [type, label, raw] of [["adult", "Adult", listing.price], ["child", "Child", listing.childPrice]]) {
     const value = customerPrice(raw, listing);
@@ -48,31 +52,50 @@ function itemsFor(listing, config) {
 }
 
 /**
- * When the visit can happen. An event runs from its first to its last day (never before the day searched); an experience can be visited
- * on the day asked, so that whole day is offered. TAG stores no hours, so no time of day is claimed.
+ * When the visit can happen, within the days the buyer asked for (first to last, never before today). An event runs only on its own days
+ * inside that window; an experience on every day of it. A listing with start times has one fulfillment for each, beginning at that time;
+ * a start time that has already passed today is not offered for today.
  */
-function fulfillmentFor(listing, day) {
+function fulfillmentsFor(listing, window, now) {
   const first = listing.eventStartDate ? istDay(listing.eventStartDate) : "";
   const last = listing.eventEndDate ? istDay(listing.eventEndDate) : "";
-  const start = first > day ? first : day;
-  const end = last > start ? last : start;
-  return {
-    id: `F${listing.id}`,
-    type: "VISIT",
-    stops: [{ id: "1", type: "START", time: { range: { start: startOfDay(start), end: endOfDay(end) } } }],
-    vehicle: { category: "SITE" },
-  };
+  const start = first > window.first ? first : window.first;
+  const end = listing.kind === "events" && last ? (window.last && window.last < last ? window.last : last) : (window.last || start);
+  const today = istDay(now), clockNow = istClock(now);
+  const fulfillments = [];
+  for (const clock of clocksOf(listing).length ? clocksOf(listing) : [null]) {
+    const nextDay = (day) => { const d = new Date(`${day}T12:00:00+05:30`); d.setUTCDate(d.getUTCDate() + 1); return istDay(d.toISOString()); };
+    const begins = clock && start === today && clock <= clockNow ? nextDay(start) : start;
+    if (begins > end) continue;
+    fulfillments.push({
+      id: fulfillmentId(listing.id, clock),
+      type: "VISIT",
+      stops: [{ id: "1", type: "START", time: { range: { start: clock ? atClock(begins, clock) : startOfDay(begins), end: endOfDay(end) } } }],
+      vehicle: { category: "SITE" },
+    });
+  }
+  return fulfillments;
 }
 
 const tag = (code, entries) => ({ descriptor: { code }, display: false, list: entries.filter(([, value]) => value).map(([key, value]) => ({ descriptor: { code: key }, value })) });
 
 /** returns null when there is nothing to offer for this search */
-function buildCatalog(listings, intent, config, today = new Date().toISOString().slice(0, 10)) {
+function buildCatalog(listings, intent, config, now = new Date()) {
   const wanted = intent?.category?.descriptor?.code;
-  const asked = istDay(intent?.fulfillment?.stops?.[0]?.time?.timestamp);
-  const day = asked > today ? asked : today;
+  // the days asked for: a range (start to end) or one moment; days that have passed are not offered
+  const stopTime = intent?.fulfillment?.stops?.[0]?.time;
+  const today = istDay(now.toISOString());
+  const askedFirst = istDay(stopTime?.range?.start || stopTime?.timestamp);
+  const askedLast = istDay(stopTime?.range?.end) || askedFirst;
+  const first = askedFirst > today ? askedFirst : today;
+  // with no end asked, an event is offered until its own last day and an experience for the first day only
+  const window = { first, last: askedLast ? (askedLast > first ? askedLast : first) : null };
   // a search for a category answers with the listings in that category; a search for none answers with all of them
-  const offered = listings.filter((listing) => onSale(listing, day) && (!wanted || wanted === categoryOf(listing).code));
+  const offered = listings
+    .filter((listing) => onSale(listing, window.first, window.last || "9999-12-31") && (!wanted || wanted === categoryOf(listing).code))
+    .map((listing) => ({ listing, fulfillments: fulfillmentsFor(listing, window, now) }))
+    .filter((entry) => entry.fulfillments.length)
+    .map((entry) => ({ ...entry.listing, fulfillmentsOffered: entry.fulfillments }));
   if (!offered.length) return null;
 
   const buyerTerms = (intent?.tags || []).find((t) => t.descriptor?.code === "BAP_TERMS");
@@ -86,7 +109,7 @@ function buildCatalog(listings, intent, config, today = new Date().toISOString()
       categories: Object.values(CATEGORIES).filter((c) => offered.some((listing) => categoryOf(listing).id === c.id)).map((c) => ({ id: c.id, descriptor: { name: c.name, code: c.code } })),
       locations: offered.map((listing) => ({ id: `L${listing.id}`, descriptor: { name: listing.venueName || listing.location || listing.title } })),
       items: offered.flatMap((listing) => itemsFor(listing, config)),
-      fulfillments: offered.map((listing) => fulfillmentFor(listing, day)),
+      fulfillments: offered.flatMap((listing) => listing.fulfillmentsOffered),
       payments: [{ collected_by: "BAP" }],
     }],
     tags: [

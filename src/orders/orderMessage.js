@@ -1,21 +1,22 @@
 /** The ONDC "order" object, built the same way for every reply from select to cancel. */
 const { cancellationTerms } = require("./cancellationPolicy");
 const { toPaise, toRupees } = require("./money");
-const { startOfDay, endOfDay } = require("./visitTime");
+const { startOfDay, atClock } = require("./visitTime");
+const { fulfillmentId } = require("./fulfillmentIds");
 
 const money = (value) => ({ currency: "INR", value });
 const ticketName = (line) => `${line.title} (${line.ticketType === "ADULT" ? "Adult" : "Child"})`;
 
-/** one fulfillment per listing: the visit to that event or experience */
-const fulfillmentIdOf = (lines) => `F${lines[0].listingId}`;
+/** the visit to that event or experience, at the start time that was chosen when it has any */
+const fulfillmentIdOf = (lines, visitTime) => fulfillmentId(lines[0].listingId, visitTime);
 
-const itemsOf = (lines) => lines.map((line) => ({
+const itemsOf = (lines, visitTime) => lines.map((line) => ({
   id: line.catalogItemId,
   parent_item_id: `L${line.listingId}`,
   descriptor: { name: ticketName(line), code: "ENTRY_PASS" },
   price: money(line.unitPrice),
   quantity: { selected: { count: line.quantity - (line.cancelledQuantity || 0) } },
-  fulfillment_ids: [fulfillmentIdOf(lines)],
+  fulfillment_ids: [fulfillmentIdOf(lines, visitTime)],
 }));
 
 /** TAX is what was charged above the ticket prices (GST), for the tickets still held. Cancelled tickets show as a refund of their value, plus the charge kept. */
@@ -39,12 +40,12 @@ function quoteOf(lines, cancellations = [], ttl, total) {
 }
 
 /** how to reach TAG about the visit: shown on the stop (instructions) and as the fulfillment's agent */
-function fulfillmentOf({ id, visitDate, state, authorization, site = {} }) {
+function fulfillmentOf({ id, visitDate, visitTime, state, authorization, site = {} }) {
   const stop = {
     id: "1",
     type: "START",
     ...(site.url ? { instructions: { additional_desc: { url: site.url, content_type: "text/html" } } } : {}),
-    ...(visitDate ? { time: { timestamp: startOfDay(visitDate) } } : {}),
+    ...(visitDate ? { time: { timestamp: visitTime ? atClock(visitDate, visitTime) : startOfDay(visitDate) } } : {}),
     ...(authorization ? { authorization } : {}),
   };
   const contact = { ...(site.phone ? { phone: site.phone } : {}), ...(site.email ? { email: site.email } : {}) };
@@ -63,8 +64,8 @@ function offerMessage(quote, extra = {}, site) {
   return {
     order: {
       provider: { id: "TAG" },
-      items: itemsOf(quote.lines),
-      fulfillments: [fulfillmentOf({ id: fulfillmentIdOf(quote.lines), visitDate: quote.visitDate, site })],
+      items: itemsOf(quote.lines, quote.visitTime),
+      fulfillments: [fulfillmentOf({ id: fulfillmentIdOf(quote.lines, quote.visitTime), visitDate: quote.visitDate, visitTime: quote.visitTime, site })],
       quote: quoteOf(quote.lines, [], quote.validFor, quote.totalAmount),
       ...extra,
     },
@@ -78,8 +79,8 @@ function orderMessage(order, { status, authorization, cancellations = order.canc
       id: order.orderId,
       status: orderStatus,
       provider: { id: "TAG" },
-      items: itemsOf(lines),
-      fulfillments: [fulfillmentOf({ id: fulfillmentIdOf(lines), visitDate: order.visitDate, state: orderStatus === "CANCELLED" ? "CANCELLED" : "CONFIRMED", authorization, site })],
+      items: itemsOf(lines, order.visitTime),
+      fulfillments: [fulfillmentOf({ id: fulfillmentIdOf(lines, order.visitTime), visitDate: order.visitDate, visitTime: order.visitTime, state: orderStatus === "CANCELLED" ? "CANCELLED" : "CONFIRMED", authorization, site })],
       quote: quoteOf(lines, cancellations, undefined, order.paidAmount),
       billing: order.billing,
       payments: [{ id: "PA1", collected_by: "BAP", status: "PAID", type: "PRE_ORDER", params: { transaction_id: order.paymentReference, currency: "INR", amount: order.paidAmount } }],

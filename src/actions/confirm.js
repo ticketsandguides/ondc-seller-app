@@ -21,6 +21,7 @@ const createConfirm = (config, { quotes, orders }, tag, { orderMessage }) => asy
       orderId,
       listingId: quote.lines[0].listingId,
       visitDate: quote.visitDate,
+      timeSlot: quote.visitTime,
       adults: count("ADULT"),
       children: count("CHILD"),
       contact: confirmation.billing,
@@ -34,6 +35,7 @@ const createConfirm = (config, { quotes, orders }, tag, { orderMessage }) => asy
       entryCode: booking.qrPayload,
       quoteId: quote.quoteId,
       visitDate: quote.visitDate,
+      visitTime: quote.visitTime,
       buyerAppTerms: message.order.tags,
       lines: quote.lines,
     });

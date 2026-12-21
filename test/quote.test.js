@@ -10,7 +10,7 @@ const offer = { ok: true, title: "Festival", visitDate: "2027-01-11", unitPrice:
 
 test("the selection becomes TAG's request", () => {
   const { selection } = readSelection(order([item("L7-adult", 2), item("L7-child", 1)], "2027-01-11"));
-  assert.deepStrictEqual(selection, { listingId: 7, visitDate: "2027-01-11", adults: 2, children: 1 });
+  assert.deepStrictEqual(selection, { listingId: 7, visitDate: "2027-01-11", timeSlot: null, adults: 2, children: 1 });
 });
 
 test("the quote is TAG's price, with what is above the tickets shown as tax", () => {

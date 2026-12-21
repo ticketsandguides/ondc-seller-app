@@ -14,4 +14,25 @@ const utc = (day, time) => new Date(`${day}T${time}${IST}`).toISOString();
 const startOfDay = (day) => utc(day, "00:00:00");
 const endOfDay = (day) => utc(day, "23:59:59");
 
-module.exports = { istDay, startOfDay, endOfDay };
+/** the moment a start time ("HH:MM", India) on an IST day is, in UTC */
+const atClock = (day, clock) => utc(day, `${clock}:00`);
+
+/** "HH:MM" of a start time the curator wrote ("9:00 AM", "14:30", "2 PM" is not accepted: TAG keeps AM/PM times), or null when it cannot be read */
+function clockOf(slot) {
+  const text = String(slot || "").trim();
+  const twelve = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(text);
+  if (twelve) {
+    const hour = (Number(twelve[1]) % 12) + (twelve[3].toUpperCase() === "PM" ? 12 : 0);
+    return Number(twelve[1]) >= 1 && Number(twelve[1]) <= 12 && Number(twelve[2]) < 60 ? `${String(hour).padStart(2, "0")}:${twelve[2]}` : null;
+  }
+  const twentyFour = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(text);
+  return twentyFour ? `${twentyFour[1].padStart(2, "0")}:${twentyFour[2]}` : null;
+}
+
+/** the IST "HH:MM" of a timestamp the buyer app sent, or "" when it is not a time */
+function istClock(timestamp) {
+  const date = asDate(timestamp);
+  return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
+}
+
+module.exports = { istDay, istClock, clockOf, atClock, startOfDay, endOfDay };

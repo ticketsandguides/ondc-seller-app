@@ -2,6 +2,7 @@
 const { refuse } = require("./errors");
 const { toPaise, toRupees } = require("./money");
 const { istDay } = require("./visitTime");
+const { clockOfFulfillment } = require("./fulfillmentIds");
 
 const MAX_PER_TICKET_TYPE = 10;
 const VALID_MINUTES = 15;
@@ -10,7 +11,7 @@ const TICKET_TYPES = { adult: "adults", child: "children" };
 /** the tickets of one listing, as TAG's seller API takes them */
 function readSelection(order) {
   if (order?.provider?.id !== "TAG" || !Array.isArray(order.items) || !order.items.length) return refuse("unavailable");
-  const selection = { listingId: null, visitDate: istDay(order.fulfillments?.[0]?.stops?.[0]?.time?.timestamp) || null, adults: 0, children: 0 };
+  const selection = { listingId: null, visitDate: istDay(order.fulfillments?.[0]?.stops?.[0]?.time?.timestamp) || null, timeSlot: clockOfFulfillment(order.fulfillments?.[0]?.id) || clockOfFulfillment(order.items[0]?.fulfillment_ids?.[0]), adults: 0, children: 0 };
   const seen = new Set();
   for (const item of order.items) {
     const match = /^L(\d+)-(adult|child)$/.exec(String(item.id));
@@ -28,7 +29,7 @@ function readSelection(order) {
 
 /** offer is TAG's answer to /quote */
 function quoteFrom(selection, offer, now = new Date()) {
-  if (!offer.ok) return refuse(offer.reason === "date" ? "date" : offer.reason === "quantity" ? "quantity" : "unavailable");
+  if (!offer.ok) return refuse(offer.reason === "date" || offer.reason === "time" ? "date" : offer.reason === "quantity" ? "quantity" : "unavailable");
   const lines = [["adult", selection.adults], ["child", selection.children]]
     .filter(([, quantity]) => quantity > 0)
     .map(([type, quantity]) => ({
@@ -37,7 +38,7 @@ function quoteFrom(selection, offer, now = new Date()) {
     }));
   return {
     quote: {
-      visitDate: offer.visitDate, lines,
+      visitDate: offer.visitDate, visitTime: offer.visitTime || null, lines,
       totalAmount: toRupees(toPaise(offer.total)),
       validUntil: new Date(now.getTime() + VALID_MINUTES * 60000),
       validFor: `PT${VALID_MINUTES}M`,
