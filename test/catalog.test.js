@@ -4,7 +4,7 @@ const { buildCatalog, customerPrice } = require("../src/catalog/build");
 
 const config = { publicSiteApiUrl: "https://api.example.com", termsUrl: "https://example.com/terms" };
 const listing = { id: 7, title: "Festival", price: 2500, childPrice: 350, platformFeeMode: "ON_TOP", platformFeeRate: 10, location: "Kamrup", image: "/api/partner/files/a" };
-const intent = { category: { descriptor: { code: "CULTURE_HERITAGE" } } };
+const intent = { category: { descriptor: { code: "EXPERIENCE" } } };
 
 test("the price is what the website charges", () => {
   assert.strictEqual(customerPrice(2500, listing), "2750");
@@ -24,4 +24,13 @@ test("sold-out, past and unpriced listings, and other categories, are not offere
     assert.strictEqual(buildCatalog([{ ...listing, ...bad }], intent, config, "2026-12-20"), null);
   }
   assert.strictEqual(buildCatalog([listing], { category: { descriptor: { code: "FOOD_DINING" } } }, config, "2026-12-20"), null);
+});
+
+test("experiences and events have their own categories, and monuments are not offered", () => {
+  const event = { ...listing, id: 8, kind: "events" };
+  const both = (code) => buildCatalog([listing, event], code ? { category: { descriptor: { code } } } : {}, config, "2026-12-20");
+  assert.deepStrictEqual(both().providers[0].categories.map((c) => c.descriptor.code), ["EXPERIENCE", "EVENTS_WORKSHOPS"]);
+  assert.deepStrictEqual(both("EVENTS_WORKSHOPS").providers[0].items.map((i) => i.id), ["L8", "L8-adult", "L8-child"]);
+  assert.deepStrictEqual(both("EXPERIENCE").providers[0].locations.map((l) => l.id), ["L7"]);
+  for (const code of ["CULTURE_HERITAGE", "MONUMENT_HISTORICAL_SITE", "MUSEUM_GALLERIES"]) assert.strictEqual(both(code), null);
 });

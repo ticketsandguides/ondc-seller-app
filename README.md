@@ -58,6 +58,7 @@ npm run dev
 Listings are read from TAG's public API. Price, availability, booking and cancellation go through TAG's private seller API (`routes/sellerChannel.js` in the backend), with the key in `SELLER_CHANNEL_KEY`; the backend needs the same value. A confirmed order is a real TAG booking: its tickets count as sold and the gate check-in accepts its QR code.
 
 - Listings that need a time slot or a session are not offered: an entry pass has no way to choose one.
+- TAG sells its own experiences and events, not monument or museum tickets: experiences are catalogued as `EXPERIENCE`, events as `EVENTS_WORKSHOPS`. A search for any other category (`CULTURE_HERITAGE`, `MONUMENT_HISTORICAL_SITE`, `MUSEUM_GALLERIES`) gets no reply.
 - One order holds the tickets of one listing.
 - No payout record is made for these bookings, because TAG has not received the money. Curators are paid by hand until ONDC settlement is built.
 

@@ -1,5 +1,12 @@
-/** TAG listings as an ONDC TRV14 catalogue: one provider, one location and one parent item per listing, one child item per ticket type. */
-const CATEGORY = "CULTURE_HERITAGE";
+/**
+ * TAG listings as an ONDC TRV14 catalogue: one provider, one location and one parent item per listing, one child item per ticket type.
+ * TAG sells its own experiences and events, not monument or museum tickets, so they are listed under the ONDC categories for those two.
+ */
+const CATEGORIES = {
+  experiences: { id: "C1", name: "Experiences", code: "EXPERIENCE" },
+  events: { id: "C2", name: "Events & Workshops", code: "EVENTS_WORKSHOPS" },
+};
+const categoryOf = (listing) => CATEGORIES[listing.kind] || CATEGORIES.experiences;
 
 /** what the website charges: the curator's price plus the platform fee when it is charged on top, rounded as at checkout */
 function customerPrice(price, listing) {
@@ -21,7 +28,7 @@ function itemsFor(listing, config) {
     long_desc: String(listing.description || listing.shortDescription || listing.title),
     ...(image ? { images: [{ url: image, size_type: "md" }] } : {}),
   });
-  const shared = { location_ids: [parent], category_ids: ["C1"], fulfillment_ids: ["F1"] };
+  const shared = { location_ids: [parent], category_ids: [categoryOf(listing).id], fulfillment_ids: ["F1"] };
   const items = [{ id: parent, descriptor: descriptor(listing.title, "ABSTRACT"), ...shared }];
   for (const [type, label, raw] of [["adult", "Adult", listing.price], ["child", "Child", listing.childPrice]]) {
     const value = customerPrice(raw, listing);
@@ -43,10 +50,10 @@ const tag = (code, entries) => ({ descriptor: { code }, display: false, list: en
 /** returns null when there is nothing to offer for this search */
 function buildCatalog(listings, intent, config, today = new Date().toISOString().slice(0, 10)) {
   const wanted = intent?.category?.descriptor?.code;
-  if (wanted && wanted !== CATEGORY) return null;
   const asked = String(intent?.fulfillment?.stops?.[0]?.time?.timestamp || "").slice(0, 10);
   const day = asked > today ? asked : today;
-  const offered = listings.filter((listing) => onSale(listing, day));
+  // a search for a category answers with the listings in that category; a search for none answers with all of them
+  const offered = listings.filter((listing) => onSale(listing, day) && (!wanted || wanted === categoryOf(listing).code));
   if (!offered.length) return null;
 
   const buyerTerms = (intent?.tags || []).find((t) => t.descriptor?.code === "BAP_TERMS");
@@ -57,7 +64,7 @@ function buildCatalog(listings, intent, config, today = new Date().toISOString()
     providers: [{
       id: "TAG",
       descriptor,
-      categories: [{ id: "C1", descriptor: { name: "Culture & Heritage", code: CATEGORY } }],
+      categories: Object.values(CATEGORIES).filter((c) => offered.some((listing) => categoryOf(listing).id === c.id)).map((c) => ({ id: c.id, descriptor: { name: c.name, code: c.code } })),
       locations: offered.map((listing) => ({ id: `L${listing.id}`, descriptor: { name: listing.venueName || listing.location || listing.title } })),
       items: offered.flatMap((listing) => itemsFor(listing, config)),
       fulfillments: [{ id: "F1", type: "VISIT", vehicle: { category: "SITE" } }],

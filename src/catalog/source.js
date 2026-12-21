@@ -5,7 +5,8 @@ async function fetchListings(config, fetchImpl = fetch) {
     if (!response.ok) throw new Error(`listing API /${kind} answered ${response.status}`);
     return response.json();
   };
-  return (await Promise.all(["experiences", "events"].map(read))).flat();
+  // each listing says which of the two it is: that decides its ONDC category
+  return (await Promise.all(["experiences", "events"].map(async (kind) => (await read(kind)).map((listing) => ({ ...listing, kind }))))).flat();
 }
 
 module.exports = { fetchListings };
