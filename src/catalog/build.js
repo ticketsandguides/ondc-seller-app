@@ -4,7 +4,7 @@
  */
 const CATEGORIES = {
   experiences: { id: "C1", name: "Experiences", code: "EXPERIENCE" },
-  events: { id: "C2", name: "Events & Workshops", code: "EVENTS_WORKSHOPS" },
+  events: { id: "C2", name: "Events", code: "EVENTS_WORKSHOPS" },
 };
 const categoryOf = (listing) => CATEGORIES[listing.kind] || CATEGORIES.experiences;
 
