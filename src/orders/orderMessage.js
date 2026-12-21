@@ -34,25 +34,40 @@ function quoteOf(lines, cancellations = [], ttl, total) {
   return { price: money(toRupees(breakup.reduce((sum, b) => sum + toPaise(b.price.value), 0))), breakup, ...(ttl ? { ttl } : {}) };
 }
 
-function fulfillmentOf({ visitDate, state, authorization }) {
-  const stop = { type: "START", ...(visitDate ? { time: { timestamp: `${visitDate}T00:00:00+05:30` } } : {}), ...(authorization ? { authorization } : {}) };
-  return { id: "F1", type: "VISIT", ...(state ? { state: { descriptor: { code: state } } } : {}), stops: [stop], vehicle: { category: "SITE" } };
+/** how to reach TAG about the visit: shown on the stop (instructions) and as the fulfillment's agent */
+function fulfillmentOf({ visitDate, state, authorization, site = {} }) {
+  const stop = {
+    id: "1",
+    type: "START",
+    ...(site.url ? { instructions: { additional_desc: { url: site.url, content_type: "text/html" } } } : {}),
+    ...(visitDate ? { time: { timestamp: `${visitDate}T00:00:00+05:30` } } : {}),
+    ...(authorization ? { authorization } : {}),
+  };
+  const contact = { ...(site.phone ? { phone: site.phone } : {}), ...(site.email ? { email: site.email } : {}) };
+  return {
+    id: "F1",
+    type: "VISIT",
+    ...(state ? { state: { descriptor: { code: state } } } : {}),
+    stops: [stop],
+    ...(Object.keys(contact).length ? { agent: { organization: { contact } } } : {}),
+    vehicle: { category: "SITE" },
+  };
 }
 
 /** select and init: an offer, not yet an order */
-function offerMessage(quote, extra = {}) {
+function offerMessage(quote, extra = {}, site) {
   return {
     order: {
       provider: { id: "TAG" },
       items: itemsOf(quote.lines),
-      fulfillments: [fulfillmentOf({ visitDate: quote.visitDate })],
+      fulfillments: [fulfillmentOf({ visitDate: quote.visitDate, site })],
       quote: quoteOf(quote.lines, [], quote.validFor, quote.totalAmount),
       ...extra,
     },
   };
 }
 
-function orderMessage(order, { status, authorization, cancellations = order.cancellations, lines = order.lines } = {}) {
+function orderMessage(order, { status, authorization, cancellations = order.cancellations, lines = order.lines, site } = {}) {
   const orderStatus = status || order.status;
   return {
     order: {
@@ -60,7 +75,7 @@ function orderMessage(order, { status, authorization, cancellations = order.canc
       status: orderStatus,
       provider: { id: "TAG" },
       items: itemsOf(lines),
-      fulfillments: [fulfillmentOf({ visitDate: order.visitDate, state: orderStatus === "CANCELLED" ? "CANCELLED" : "CONFIRMED", authorization })],
+      fulfillments: [fulfillmentOf({ visitDate: order.visitDate, state: orderStatus === "CANCELLED" ? "CANCELLED" : "CONFIRMED", authorization, site })],
       quote: quoteOf(lines, cancellations, undefined, order.paidAmount),
       billing: order.billing,
       payments: [{ id: "PA1", collected_by: "BAP", status: "PAID", type: "PRE_ORDER", params: { transaction_id: order.paymentReference, currency: "INR", amount: order.paidAmount } }],
@@ -72,4 +87,13 @@ function orderMessage(order, { status, authorization, cancellations = order.canc
   };
 }
 
-module.exports = { offerMessage, orderMessage, itemsOf, quoteOf };
+/** the two builders with TAG's contact filled in from the configuration */
+function createMessages(config) {
+  const site = { url: config.supportUrl, email: config.supportEmail, phone: config.supportPhone };
+  return {
+    offerMessage: (quote, extra) => offerMessage(quote, extra, site),
+    orderMessage: (order, options = {}) => orderMessage(order, { ...options, site }),
+  };
+}
+
+module.exports = { offerMessage, orderMessage, createMessages, itemsOf, quoteOf };

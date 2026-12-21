@@ -62,6 +62,10 @@ test("a purchase from select to cancellation", async () => {
   const confirmed = (await run("confirm", { order: paid })).message.order;
   assert.strictEqual(confirmed.status, "ACTIVE");
   assert.ok(confirmed.fulfillments[0].stops[0].authorization.token.length > 100);
+  const stop = confirmed.fulfillments[0].stops[0];
+  assert.strictEqual(stop.id, "1");
+  assert.strictEqual(stop.instructions.additional_desc.url, "https://example.com");
+  assert.strictEqual(confirmed.fulfillments[0].agent.organization.contact.email, "help@example.com");
   assert.strictEqual((await run("confirm", { order: paid })).message.order.id, confirmed.id);
   assert.deepStrictEqual(tag.bookings.map((b) => [b.orderId, b.adults, b.children, b.paidAmount]), [[confirmed.id, 2, 1, 2350]], "booked in TAG once");
 

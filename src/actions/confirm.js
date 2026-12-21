@@ -1,5 +1,4 @@
 const { checkConfirmation } = require("../orders/confirmation");
-const { orderMessage } = require("../orders/orderMessage");
 const { orderIdFor, authorizationFor } = require("../orders/entryTicket");
 const { refuse } = require("../orders/errors");
 const { refused } = require("./select");
@@ -8,7 +7,7 @@ const { refused } = require("./select");
  * The payment was collected by the buyer app; its signed statement must match the quote to the paisa. The tickets are booked in TAG
  * first: if TAG will not book them (sold out, price changed), there is no order.
  */
-const createConfirm = (config, { quotes, orders }, tag) => async ({ context, message }) => {
+const createConfirm = (config, { quotes, orders }, tag, { orderMessage }) => async ({ context, message }) => {
   let order = await orders.findByTransaction(context);
   if (!order) {
     // the money is collected by the buyer app: confirm can be limited to named ones (APPROVED_BUYER_APPS)

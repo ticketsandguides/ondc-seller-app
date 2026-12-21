@@ -1,11 +1,10 @@
 /** Shared by cancel (every ticket) and update (some tickets). SOFT_CANCEL only quotes the charge; CONFIRM_CANCEL carries it out. */
 const { planCancellation } = require("../orders/cancellation");
-const { orderMessage } = require("../orders/orderMessage");
 const { authorizationFor } = require("../orders/entryTicket");
 const { refuse } = require("../orders/errors");
 const { unknownOrder } = require("./status");
 
-async function cancellationReply(orders, tag, context, { orderId, type, reasonId, keepFor }) {
+async function cancellationReply(orders, tag, { orderMessage }, context, { orderId, type, reasonId, keepFor }) {
   if (type !== "SOFT_CANCEL" && type !== "CONFIRM_CANCEL") {
     return { message: { order: { id: String(orderId || ""), provider: { id: "TAG" } } }, error: refuse("cancellationNotAllowed").error };
   }

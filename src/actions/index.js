@@ -11,17 +11,19 @@ const { createCancel } = require("./cancel");
 const { createUpdate } = require("./update");
 const { createRating } = require("./rating");
 const { createSupport } = require("./support");
+const { createMessages } = require("../orders/orderMessage");
 
 function createActions(config, repositories, { tag, fetchListings }) {
   const quoteFor = createQuoteFor(repositories.quotes, tag);
+  const messages = createMessages(config);
   return {
     search: createSearch(config, tag, fetchListings),
-    select: createSelect(quoteFor),
-    init: createInit(quoteFor),
-    confirm: createConfirm(config, repositories, tag),
-    status: createStatus(repositories),
-    cancel: createCancel(repositories, tag),
-    update: createUpdate(repositories, tag),
+    select: createSelect(quoteFor, messages),
+    init: createInit(quoteFor, messages),
+    confirm: createConfirm(config, repositories, tag, messages),
+    status: createStatus(repositories, messages),
+    cancel: createCancel(repositories, tag, messages),
+    update: createUpdate(repositories, tag, messages),
     rating: createRating(repositories),
     support: createSupport(config),
     track: null, // an entry pass has nothing to track: answered with a NACK
