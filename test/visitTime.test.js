@@ -14,7 +14,7 @@ test("a visit day is sent in UTC and read back as the same day in India", () => 
 test("the time we send in select can be sent back by the buyer app and means the same day", () => {
   const quote = { visitDate: "2027-01-20", validFor: "PT15M", totalAmount: "30", lines: [{ catalogItemId: "L7-adult", listingId: 7, title: "Tour", ticketType: "ADULT", quantity: 1, unitPrice: "30", cancelledQuantity: 0 }] };
   const fulfillment = offerMessage(quote).order.fulfillments[0];
-  assert.strictEqual(fulfillment.id, "F7");
+  assert.strictEqual(fulfillment.id, "F7-20270120");
   assert.strictEqual(fulfillment.stops[0].time.timestamp, "2027-01-19T18:30:00.000Z");
   const echoed = { provider: { id: "TAG" }, items: [{ id: "L7-adult", quantity: { selected: { count: 1 } } }], fulfillments: [fulfillment] };
   assert.strictEqual(readSelection(echoed).selection.visitDate, "2027-01-20");

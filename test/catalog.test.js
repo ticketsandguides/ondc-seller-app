@@ -35,13 +35,15 @@ test("experiences and events have their own categories, and monuments are not of
   for (const code of ["CULTURE_HERITAGE", "MONUMENT_HISTORICAL_SITE", "MUSEUM_GALLERIES"]) assert.strictEqual(both(code), null);
 });
 
-test("each listing has its own fulfillment with the time range of its visit", () => {
+test("each listing has a fulfillment for each day, with the time range of its visit", () => {
   const event = { ...listing, id: 8, kind: "events", eventStartDate: "2027-03-18", eventEndDate: "2027-03-31" };
   const provider = buildCatalog([listing, event], {}, config, new Date("2026-12-20T04:30:00Z")).providers[0];
-  const [experience, festival] = provider.fulfillments;
-  assert.deepStrictEqual(provider.items.find((i) => i.id === "L7-adult").fulfillment_ids, ["F7"]);
-  // an experience: the whole day searched (20 Dec in India is 19 Dec 18:30 to 20 Dec 18:29:59 UTC)
+  const [experience, ...festival] = provider.fulfillments;
+  assert.deepStrictEqual(provider.items.find((i) => i.id === "L7-adult").fulfillment_ids, ["F7-20261220"]);
+  // an experience with no days asked: today (20 Dec in India is 19 Dec 18:30 to 20 Dec 18:29:59 UTC)
   assert.deepStrictEqual(experience.stops[0].time.range, { start: "2026-12-19T18:30:00.000Z", end: "2026-12-20T18:29:59.000Z" });
-  // an event: from its first to its last day
-  assert.deepStrictEqual(festival.stops[0].time.range, { start: "2027-03-17T18:30:00.000Z", end: "2027-03-31T18:29:59.000Z" });
+  // an event: each of its days
+  assert.strictEqual(festival.length, 14);
+  assert.deepStrictEqual(festival[0].stops[0].time.range, { start: "2027-03-17T18:30:00.000Z", end: "2027-03-18T18:29:59.000Z" });
+  assert.strictEqual(festival[13].id, "F8-20270331");
 });

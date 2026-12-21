@@ -35,4 +35,28 @@ function istClock(timestamp) {
   return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
 }
 
-module.exports = { istDay, istClock, clockOf, atClock, startOfDay, endOfDay };
+/** the IST day n days after another */
+function addDays(day, n) {
+  const date = new Date(`${day}T12:00:00${IST}`);
+  date.setUTCDate(date.getUTCDate() + n);
+  return istDay(date.toISOString());
+}
+
+/** a start time as the curator may write it: "9:00 AM" or with its end, "9:00 AM - 1:00 PM"; returns { start, end } as "HH:MM" (end null when not given) */
+function slotWindow(slot) {
+  const [from, to] = String(slot || "").split(/\s*(?:-|–|—|\bto\b)\s*/i);
+  const start = clockOf(from);
+  return start ? { start, end: clockOf(to) } : null;
+}
+
+/** how long a visit lasts, in minutes, from the curator's text ("2 hours", "1.5 hrs", "90 minutes", "2h 30m"); null when it cannot be read */
+function durationMinutes(text) {
+  const value = String(text || "").toLowerCase();
+  const hours = /(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h)\b/.exec(value);
+  const minutes = /(\d+)\s*(?:minutes?|mins?|m)\b/.exec(value);
+  if (!hours && !minutes) return null;
+  const total = Math.round((hours ? Number(hours[1]) * 60 : 0) + (minutes ? Number(minutes[1]) : 0));
+  return total > 0 && total < 24 * 60 ? total : null;
+}
+
+module.exports = { istDay, istClock, clockOf, atClock, addDays, slotWindow, durationMinutes, startOfDay, endOfDay };

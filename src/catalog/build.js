@@ -2,7 +2,7 @@
  * TAG listings as an ONDC TRV14 catalogue: one provider, one location and one parent item per listing, one child item per ticket type.
  * TAG sells its own experiences and events, not monument or museum tickets, so they are listed under the ONDC categories for those two.
  */
-const { istDay, istClock, clockOf, atClock, startOfDay, endOfDay } = require("../orders/visitTime");
+const { istDay, istClock, atClock, addDays, slotWindow, durationMinutes, startOfDay, endOfDay } = require("../orders/visitTime");
 const { fulfillmentId } = require("../orders/fulfillmentIds");
 
 const CATEGORIES = {
@@ -19,9 +19,6 @@ function customerPrice(price, listing) {
 }
 
 const onSale = (listing, day, lastDay = day) => !listing.pricePlan?.soldOut && !(listing.eventEndDate && istDay(listing.eventEndDate) < day) && !(listing.eventStartDate && istDay(listing.eventStartDate) > lastDay) && customerPrice(listing.price, listing) !== null;
-
-/** the start times of a listing that can be read, earliest first, as "HH:MM" */
-const clocksOf = (listing) => [...new Set((listing.timeSlots || []).map(clockOf).filter(Boolean))].sort();
 
 function itemsFor(listing, config) {
   const parent = `L${listing.id}`;
@@ -52,27 +49,45 @@ function itemsFor(listing, config) {
 }
 
 /**
- * When the visit can happen, within the days the buyer asked for (first to last, never before today). An event runs only on its own days
- * inside that window; an experience on every day of it. A listing with start times has one fulfillment for each, beginning at that time;
- * a start time that has already passed today is not offered for today.
+ * The windows a listing is visited in on one day, from what the listing says: with start times, one for each, ending at the end time written
+ * with it ("9:00 AM - 1:00 PM"), else at the start plus the listing's duration, else at the end of the day; with none, the whole day.
  */
-function fulfillmentsFor(listing, window, now) {
+function windowsOf(listing, day) {
+  const length = durationMinutes(listing.duration);
+  const slots = (listing.timeSlots || []).map(slotWindow).filter(Boolean);
+  if (!slots.length) return [{ clock: null, start: startOfDay(day), end: endOfDay(day) }];
+  const byStart = new Map(slots.map((slot) => [slot.start, slot]));
+  return [...byStart.values()].sort((a, b) => a.start.localeCompare(b.start)).map((slot) => {
+    const start = atClock(day, slot.start);
+    const stated = slot.end && slot.end > slot.start ? atClock(day, slot.end) : null;
+    const counted = length ? new Date(Date.parse(start) + length * 60000).toISOString() : null;
+    const end = stated || (counted && counted < endOfDay(day) ? counted : endOfDay(day));
+    return { clock: slot.start, start, end };
+  });
+}
+
+/**
+ * When the visit can happen: one fulfillment for each day the buyer asked for (never before today, at most config.maxFulfillmentDays) and each
+ * start time. An event runs only on its own days inside the days asked; an experience on every day of them. A start time that has already
+ * passed today is not offered for today.
+ */
+function fulfillmentsFor(listing, window, now, maxDays) {
   const first = listing.eventStartDate ? istDay(listing.eventStartDate) : "";
   const last = listing.eventEndDate ? istDay(listing.eventEndDate) : "";
   const start = first > window.first ? first : window.first;
   const end = listing.kind === "events" && last ? (window.last && window.last < last ? window.last : last) : (window.last || start);
-  const today = istDay(now), clockNow = istClock(now);
+  const today = istDay(now.toISOString()), clockNow = istClock(now.toISOString());
   const fulfillments = [];
-  for (const clock of clocksOf(listing).length ? clocksOf(listing) : [null]) {
-    const nextDay = (day) => { const d = new Date(`${day}T12:00:00+05:30`); d.setUTCDate(d.getUTCDate() + 1); return istDay(d.toISOString()); };
-    const begins = clock && start === today && clock <= clockNow ? nextDay(start) : start;
-    if (begins > end) continue;
-    fulfillments.push({
-      id: fulfillmentId(listing.id, clock),
-      type: "VISIT",
-      stops: [{ id: "1", type: "START", time: { range: { start: clock ? atClock(begins, clock) : startOfDay(begins), end: endOfDay(end) } } }],
-      vehicle: { category: "SITE" },
-    });
+  for (let day = start, n = 0; day <= end && n < maxDays; day = addDays(day, 1), n++) {
+    for (const visit of windowsOf(listing, day)) {
+      if (visit.clock && day === today && visit.clock <= clockNow) continue;
+      fulfillments.push({
+        id: fulfillmentId(listing.id, visit.clock, day),
+        type: "VISIT",
+        stops: [{ id: "1", type: "START", time: { range: { start: visit.start, end: visit.end } } }],
+        vehicle: { category: "SITE" },
+      });
+    }
   }
   return fulfillments;
 }
@@ -93,7 +108,7 @@ function buildCatalog(listings, intent, config, now = new Date()) {
   // a search for a category answers with the listings in that category; a search for none answers with all of them
   const offered = listings
     .filter((listing) => onSale(listing, window.first, window.last || "9999-12-31") && (!wanted || wanted === categoryOf(listing).code))
-    .map((listing) => ({ listing, fulfillments: fulfillmentsFor(listing, window, now) }))
+    .map((listing) => ({ listing, fulfillments: fulfillmentsFor(listing, window, now, config.maxFulfillmentDays || 14) }))
     .filter((entry) => entry.fulfillments.length)
     .map((entry) => ({ ...entry.listing, fulfillmentsOffered: entry.fulfillments }));
   if (!offered.length) return null;

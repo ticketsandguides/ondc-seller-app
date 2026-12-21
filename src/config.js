@@ -28,6 +28,8 @@ function load(env = process.env) {
     // empty (the ONDC way): any registered buyer app may confirm. Naming buyer apps limits confirm to them.
     approvedBuyerApps: String(env.APPROVED_BUYER_APPS || "").split(",").map((id) => id.trim()).filter(Boolean),
     publicSiteApiUrl: env.PUBLIC_API_URL || "https://dev.ticketsandguides.com",
+    // the most days one listing is offered for in one catalogue: each day is a fulfillment of its own
+    maxFulfillmentDays: Number(env.MAX_FULFILLMENT_DAYS) || 14,
     termsUrl: env.TERMS_URL || "https://ticketsandguides.com/terms",
   };
 }

@@ -2,7 +2,7 @@
 const { refuse } = require("./errors");
 const { toPaise, toRupees } = require("./money");
 const { istDay } = require("./visitTime");
-const { clockOfFulfillment } = require("./fulfillmentIds");
+const { readFulfillmentId } = require("./fulfillmentIds");
 
 const MAX_PER_TICKET_TYPE = 10;
 const VALID_MINUTES = 15;
@@ -11,7 +11,9 @@ const TICKET_TYPES = { adult: "adults", child: "children" };
 /** the tickets of one listing, as TAG's seller API takes them */
 function readSelection(order) {
   if (order?.provider?.id !== "TAG" || !Array.isArray(order.items) || !order.items.length) return refuse("unavailable");
-  const selection = { listingId: null, visitDate: istDay(order.fulfillments?.[0]?.stops?.[0]?.time?.timestamp) || null, timeSlot: clockOfFulfillment(order.fulfillments?.[0]?.id) || clockOfFulfillment(order.items[0]?.fulfillment_ids?.[0]), adults: 0, children: 0 };
+  // the fulfillment the buyer picked names the day and the start time; a day sent only as a timestamp is read too
+  const picked = readFulfillmentId(order.fulfillments?.[0]?.id) || readFulfillmentId(order.items[0]?.fulfillment_ids?.[0]) || {};
+  const selection = { listingId: null, visitDate: picked.day || istDay(order.fulfillments?.[0]?.stops?.[0]?.time?.timestamp) || null, timeSlot: picked.clock || null, adults: 0, children: 0 };
   const seen = new Set();
   for (const item of order.items) {
     const match = /^L(\d+)-(adult|child)$/.exec(String(item.id));
