@@ -1,6 +1,7 @@
 /** What a buyer selected, and the quote made from TAG's price for it. Both pure. */
 const { refuse } = require("./errors");
 const { toPaise, toRupees } = require("./money");
+const { istDay } = require("./visitTime");
 
 const MAX_PER_TICKET_TYPE = 10;
 const VALID_MINUTES = 15;
@@ -9,7 +10,7 @@ const TICKET_TYPES = { adult: "adults", child: "children" };
 /** the tickets of one listing, as TAG's seller API takes them */
 function readSelection(order) {
   if (order?.provider?.id !== "TAG" || !Array.isArray(order.items) || !order.items.length) return refuse("unavailable");
-  const selection = { listingId: null, visitDate: String(order.fulfillments?.[0]?.stops?.[0]?.time?.timestamp || "").slice(0, 10) || null, adults: 0, children: 0 };
+  const selection = { listingId: null, visitDate: istDay(order.fulfillments?.[0]?.stops?.[0]?.time?.timestamp) || null, adults: 0, children: 0 };
   const seen = new Set();
   for (const item of order.items) {
     const match = /^L(\d+)-(adult|child)$/.exec(String(item.id));
