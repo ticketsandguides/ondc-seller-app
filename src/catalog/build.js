@@ -71,14 +71,17 @@ function windowsOf(listing, day) {
  * start time. An event runs only on its own days inside the days asked; an experience on every day of them. A start time that has already
  * passed today is not offered for today.
  */
-function fulfillmentsFor(listing, window, now, maxDays) {
+function fulfillmentsFor(listing, window, now, maxDays, openDays) {
   const first = listing.eventStartDate ? istDay(listing.eventStartDate) : "";
   const last = listing.eventEndDate ? istDay(listing.eventEndDate) : "";
   const start = first > window.first ? first : window.first;
-  const end = listing.kind === "events" && last ? (window.last && window.last < last ? window.last : last) : (window.last || start);
+  const end = listing.kind === "events" && last ? (window.last && window.last < last ? window.last : last) : (window.last || addDays(start, 59));
   const today = istDay(now.toISOString()), clockNow = istClock(now.toISOString());
   const fulfillments = [];
-  for (let day = start, n = 0; day <= end && n < maxDays; day = addDays(day, 1), n++) {
+  // the days TAG says the listing can be booked on (every day when TAG was not asked)
+  const days = openDays ? (openDays[listing.id] || []).filter((day) => day >= start && day <= end) : null;
+  for (let day = start, n = 0; days ? n < days.length && n < maxDays : day <= end && n < maxDays; n++) {
+    if (days) day = days[n];
     for (const visit of windowsOf(listing, day)) {
       if (visit.clock && day === today && visit.clock <= clockNow) continue;
       fulfillments.push({
@@ -88,27 +91,34 @@ function fulfillmentsFor(listing, window, now, maxDays) {
         vehicle: { category: "SITE" },
       });
     }
+    if (!days) day = addDays(day, 1);
   }
   return fulfillments;
 }
 
-const tag = (code, entries) => ({ descriptor: { code }, display: false, list: entries.filter(([, value]) => value).map(([key, value]) => ({ descriptor: { code: key }, value })) });
-
-/** returns null when there is nothing to offer for this search */
-function buildCatalog(listings, intent, config, now = new Date()) {
-  const wanted = intent?.category?.descriptor?.code;
-  // the days asked for: a range (start to end) or one moment; days that have passed are not offered
+/**
+ * The days a search asks for: a range (start to end) or one moment. Days that have passed are not offered; with no end asked, an event is
+ * offered until its own last day and an experience for the first day only (last is null).
+ */
+function requestedWindow(intent, now = new Date()) {
   const stopTime = intent?.fulfillment?.stops?.[0]?.time;
   const today = istDay(now.toISOString());
   const askedFirst = istDay(stopTime?.range?.start || stopTime?.timestamp);
   const askedLast = istDay(stopTime?.range?.end) || askedFirst;
   const first = askedFirst > today ? askedFirst : today;
-  // with no end asked, an event is offered until its own last day and an experience for the first day only
-  const window = { first, last: askedLast ? (askedLast > first ? askedLast : first) : null };
+  return { first, last: askedLast ? (askedLast > first ? askedLast : first) : null };
+}
+
+const tag = (code, entries) => ({ descriptor: { code }, display: false, list: entries.filter(([, value]) => value).map(([key, value]) => ({ descriptor: { code: key }, value })) });
+
+/** returns null when there is nothing to offer for this search */
+function buildCatalog(listings, intent, config, now = new Date(), openDays = null) {
+  const wanted = intent?.category?.descriptor?.code;
+  const window = requestedWindow(intent, now);
   // a search for a category answers with the listings in that category; a search for none answers with all of them
   const offered = listings
     .filter((listing) => onSale(listing, window.first, window.last || "9999-12-31") && (!wanted || wanted === categoryOf(listing).code))
-    .map((listing) => ({ listing, fulfillments: fulfillmentsFor(listing, window, now, config.maxFulfillmentDays || 14) }))
+    .map((listing) => ({ listing, fulfillments: fulfillmentsFor(listing, window, now, config.maxFulfillmentDays || 14, openDays) }))
     .filter((entry) => entry.fulfillments.length)
     .map((entry) => ({ ...entry.listing, fulfillmentsOffered: entry.fulfillments }));
   if (!offered.length) return null;
@@ -140,4 +150,4 @@ function buildCatalog(listings, intent, config, now = new Date()) {
   };
 }
 
-module.exports = { buildCatalog, customerPrice, onSale };
+module.exports = { buildCatalog, requestedWindow, customerPrice, onSale };

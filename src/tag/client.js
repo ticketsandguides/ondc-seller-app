@@ -15,6 +15,8 @@ function createTagClient(config, fetchImpl = fetch) {
   };
   return {
     sellableListingIds: async () => new Set((await call("GET", "/listings")).listingIds),
+    /** { [listingId]: ["YYYY-MM-DD", ...] }: the days each listing can be booked on, from one day to another */
+    openDays: async (from, to) => (await call("POST", "/open-days", { from, to })).days,
     quote: (selection) => call("POST", "/quote", selection),
     book: (booking) => call("POST", "/bookings", booking),
     reduce: (orderId, remaining) => call("POST", `/bookings/${encodeURIComponent(orderId)}/reduce`, { remaining }),

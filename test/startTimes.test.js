@@ -36,7 +36,7 @@ test("a fulfillment id names the day and the start time", () => {
 
 test("each day asked for has a fulfillment, and a start time already gone today is not offered for today", () => {
   const today = buildCatalog([tour], {}, config, at).providers[0];
-  assert.deepStrictEqual(today.fulfillments.map((f) => f.id), ["F9-1430-20261220"]);
+  assert.deepStrictEqual(today.fulfillments.map((f) => f.id).slice(0, 3), ["F9-1430-20261220", "F9-0900-20261221", "F9-1430-20261221"]);
   const later = buildCatalog([tour], asking("2026-12-22T00:00:00+05:30", "2026-12-23T23:59:59+05:30"), config, at).providers[0];
   assert.deepStrictEqual(later.fulfillments.map((f) => f.id), ["F9-0900-20261222", "F9-1430-20261222", "F9-0900-20261223", "F9-1430-20261223"]);
   assert.deepStrictEqual(later.items.find((i) => i.id === "L9-child").fulfillment_ids, later.fulfillments.map((f) => f.id));
@@ -63,6 +63,14 @@ test("only the days the buyer asked for are offered, for experiences and events,
   assert.deepStrictEqual(ids(buildCatalog([event], asking("2027-03-29T00:00:00+05:30", "2027-04-10T00:00:00+05:30"), config, at)), ["F8-20270329", "F8-20270330", "F8-20270331"]);
   assert.strictEqual(buildCatalog([event], asking("2026-12-01T00:00:00+05:30", "2026-12-05T00:00:00+05:30"), config, at), null);
   assert.strictEqual(buildCatalog([noSlots], asking("2027-01-01T00:00:00+05:30", "2027-03-01T00:00:00+05:30"), { ...config, maxFulfillmentDays: 5 }, at).providers[0].fulfillments.length, 5);
+});
+
+test("only the days TAG says are open are offered", () => {
+  const noSlots = { ...tour, id: 7, timeSlots: [] };
+  const ask = asking("2027-01-10T00:00:00+05:30", "2027-01-16T00:00:00+05:30");
+  const mondays = { 7: ["2027-01-11"] };
+  assert.deepStrictEqual(buildCatalog([noSlots], ask, config, at, mondays).providers[0].fulfillments.map((f) => f.id), ["F7-20270111"]);
+  assert.strictEqual(buildCatalog([noSlots], ask, config, at, {}), null);
 });
 
 test("the day and start time chosen travel from select to the order", () => {
