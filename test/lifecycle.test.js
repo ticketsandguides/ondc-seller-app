@@ -88,7 +88,9 @@ test("a purchase from select to cancellation", async () => {
   assert.strictEqual(cancelled.fulfillments[0].stops[0].authorization.status, "VOID");
   assert.strictEqual((await run("cancel", { order_id: confirmed.id, descriptor: { code: "CONFIRM_CANCEL" } })).error.code, "93207");
 
-  assert.strictEqual((await run("rating", { order_id: confirmed.id, ratings: [{ rating_category: "FULFILLMENT", id: "F1", value: "4" }] })).error, undefined);
+  assert.strictEqual(await run("rating", { order_id: confirmed.id, ratings: [{ rating_category: "FULFILLMENT", id: "F1", value: "4" }] }), null, "a good rating gets no on_rating");
+  assert.strictEqual((await run("rating", { order_id: confirmed.id, ratings: [{ rating_category: "FULFILLMENT", id: "F1", value: "9" }] })).error.code, "31002");
+  assert.strictEqual((await run("rating", { order_id: "NOPE", ratings: [] })).error.code, "93208");
   assert.strictEqual((await run("support", { support: { ref_id: confirmed.id } })).message.support.email, "help@example.com");
 });
 
