@@ -113,3 +113,30 @@ test("a message that could not be sent is reported, and the change stays saved",
   assert.strictEqual(m.stored.get("ISSUE-1").status, "PROCESSING");
   assert.strictEqual(m.sent.at(-1).failure, "buyer app down");
 });
+
+test("a claimed entry ticket completes the order and the status reply says so", async () => {
+  const { orderMessage } = require("../src/orders/orderMessage");
+  const { authorizationFor } = require("../src/orders/entryTicket");
+  const booked = { ...order, status: "ACTIVE", entryCode: "TAG-CODE", visitDate: "2026-12-30", visitTime: null, lines: [{ listingId: 1, catalogItemId: "L1-adult", title: "Fort", ticketType: "adult", quantity: 1, cancelledQuantity: 0, unitPrice: 100 }], billing: { name: "A" }, paymentReference: "P1", createdAt: "2026-12-26T10:00:00.000Z", updatedAt: "2026-12-26T10:00:00.000Z" };
+  const m = memory();
+  m.orders.findAnywhere = async (id) => (id === booked.orderId ? booked : null);
+  m.orders.markCompleted = async () => { if (booked.status !== "ACTIVE") return false; booked.status = "COMPLETED"; return true; };
+  const operations = createOperations(config, { ...m, settlements: {}, sendRequest: async () => {} });
+
+  const before = orderMessage(booked, { authorization: await authorizationFor(booked) }).order;
+  assert.strictEqual(before.status, "ACTIVE");
+  assert.strictEqual(before.fulfillments[0].state.descriptor.code, "CONFIRMED");
+  assert.strictEqual(before.fulfillments[0].stops.find((s) => s.authorization).authorization.status, "UNCLAIMED");
+
+  assert.strictEqual((await operations.claimEntry("NOPE")).status, 404);
+  assert.strictEqual((await operations.claimEntry(booked.orderId)).status, 200);
+  assert.strictEqual((await operations.claimEntry(booked.orderId)).status, 200, "claiming twice changes nothing");
+
+  const after = orderMessage(booked, { authorization: await authorizationFor(booked) }).order;
+  assert.strictEqual(after.status, "COMPLETED");
+  assert.strictEqual(after.fulfillments[0].state.descriptor.code, "COMPLETED");
+  assert.strictEqual(after.fulfillments[0].stops.find((s) => s.authorization).authorization.status, "CLAIMED");
+
+  booked.status = "CANCELLED";
+  assert.strictEqual((await operations.claimEntry(booked.orderId)).status, 400, "a cancelled order cannot be claimed");
+});

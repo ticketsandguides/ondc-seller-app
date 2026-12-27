@@ -28,6 +28,7 @@ function operationsRoutes(config, operations) {
   router.post("/staff/issues/:id/resolve", wrap(async (req, res) => answer(res)(await operations.resolveIssue(req.params.id))));
   router.post("/staff/settlement-receipts", wrap(async (req, res) => answer(res)(await operations.recordReceipt(req.body || {}))));
   router.post("/staff/orders/:id/recon", wrap(async (req, res) => answer(res)(await operations.startRecon(req.params.id))));
+  router.post("/staff/orders/:id/claim-entry", wrap(async (req, res) => answer(res)(await operations.claimEntry(req.params.id))));
   router.get("/staff/orders/:id/reconciliations", wrap(async (req, res) => res.json({ reconciliations: await operations.reconciliations(req.params.id) })));
   return router;
 }

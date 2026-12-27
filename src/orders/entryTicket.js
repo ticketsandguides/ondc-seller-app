@@ -11,7 +11,7 @@ async function authorizationFor(order) {
   return {
     type: "QR",
     token: image.toString("base64"),
-    status: order.status === "CANCELLED" ? "VOID" : "UNCLAIMED",
+    status: { CANCELLED: "VOID", COMPLETED: "CLAIMED" }[order.status] || "UNCLAIMED",
     ...(order.visitDate ? { valid_from: startOfDay(order.visitDate), valid_to: endOfDay(order.visitDate) } : {}),
   };
 }

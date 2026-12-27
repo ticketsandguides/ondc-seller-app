@@ -84,6 +84,15 @@ function createOperations(config, { issues, orders, settlements, messages, send,
       }
     },
 
+    /** the gate scanned the entry ticket: the order is completed and the buyer app learns it with the next status call */
+    async claimEntry(orderId) {
+      const order = await orders.findAnywhere(orderId);
+      if (!order) return { status: 404, error: "No such order" };
+      if (order.status === "COMPLETED") return { status: 200 };
+      if (!(await orders.markCompleted(order.orderId))) return { status: 400, error: `An order that is ${order.status} cannot be claimed` };
+      return { status: 200 };
+    },
+
     reconciliations: (orderId) => settlements.reconciliationsForOrder(orderId),
   };
 }

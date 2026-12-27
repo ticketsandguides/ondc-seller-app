@@ -60,6 +60,12 @@ function createOrderRepository(pool) {
       return readOrder(pool, (await pool.query(`${ORDER_SQL} WHERE o.order_id = $1`, [String(orderId)])).rows[0]);
     },
 
+    /** the entry ticket was claimed at the gate: an active order becomes completed (and can no longer be cancelled) */
+    async markCompleted(orderId) {
+      const done = await pool.query("UPDATE orders SET order_status = 'COMPLETED', updated_at = now() WHERE order_id = $1 AND order_status = 'ACTIVE'", [String(orderId)]);
+      return done.rowCount === 1;
+    },
+
     async findById(context, orderId) {
       return readOrder(pool, (await pool.query(`${BY_BUYER} AND o.order_id = $2`, [context.bap_id, String(orderId)])).rows[0]);
     },

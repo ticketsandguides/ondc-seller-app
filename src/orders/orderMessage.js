@@ -110,7 +110,7 @@ function orderMessage(order, { status, authorization, cancellations = order.canc
       status: orderStatus,
       provider: providerOf(place, lines[0].listingId, imageUrl, gps),
       items: itemsOf(lines, order.visitTime, order.visitDate, undefined, view),
-      fulfillments: [fulfillmentOf({ id: fulfillmentIdOf(lines, order.visitTime, order.visitDate), visitDate: order.visitDate, visitTime: order.visitTime, state: orderStatus === "CANCELLED" ? "CANCELLED" : "CONFIRMED", authorization, site })],
+      fulfillments: [fulfillmentOf({ id: fulfillmentIdOf(lines, order.visitTime, order.visitDate), visitDate: order.visitDate, visitTime: order.visitTime, state: { CANCELLED: "CANCELLED", COMPLETED: "COMPLETED" }[orderStatus] || "CONFIRMED", authorization, site })],
       quote: quoteOf(lines, cancellations, undefined, order.paidAmount),
       billing: order.billing,
       payments: [{ id: "PA1", collected_by: "BAP", status: "PAID", type: "PRE_ORDER", params: { transaction_id: order.paymentReference, currency: "INR", amount: order.paidAmount } }],
