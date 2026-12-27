@@ -8,7 +8,7 @@ function tagFake() {
   const bookings = [];
   return {
     bookings,
-    async quote({ adults = 0, children = 0 }) { return { ok: true, title: "Festival", visitDate: "2027-01-20", unitPrice: { adult: 1000, child: 350 }, total: adults * 1000 + children * 350 }; },
+    async quote({ adults = 0, children = 0 }) { return { ok: true, title: "Festival", place: { name: "Kaziranga Park", address: "Golaghat, Assam", image: "/uploads/park.jpg" }, visitDate: "2027-01-20", unitPrice: { adult: 1000, child: 350 }, total: adults * 1000 + children * 350 }; },
     async book(b) { bookings.push({ ...b, left: b.adults + b.children }); return { ok: true, bookingId: "EVNT-1", qrPayload: "TAG1:EVNT-1:signature" }; },
     async reduce(orderId, remaining) { bookings[0].left = remaining; return { ok: true }; },
   };
@@ -101,12 +101,18 @@ test("a purchase from select to cancellation", async () => {
 
 test("the visitor-details form is offered, and the details it collects are who the tickets are booked for", async () => {
   const tag = tagFake();
-  const actions = createActions({ supportEmail: "help@example.com", subscriberUrl: "https://seller.example.com", approvedBuyerApps: [] }, repositories(), { tag });
+  const actions = createActions({ supportEmail: "help@example.com", subscriberUrl: "https://seller.example.com", publicSiteApiUrl: "https://dev.example.com", approvedBuyerApps: [] }, repositories(), { tag });
   const run = (action, message) => actions[action]({ context, message });
   const order = { provider: { id: "TAG" }, items };
 
   const offered = (await run("select", { order })).message.order.items;
   assert.ok(offered.every((item) => item.xinput.form.url === "https://seller.example.com/forms/visitor-details" && item.xinput.form.id === "tag-visitor-details" && item.xinput.required));
+
+  const reply = (await run("select", { order })).message.order;
+  assert.deepStrictEqual(reply.provider.locations[0].descriptor.name, "Kaziranga Park", "the buyer app is told where the visit is");
+  assert.strictEqual(reply.provider.locations[0].descriptor.short_desc, "Golaghat, Assam");
+  assert.match(reply.provider.locations[0].descriptor.images[0].url, /\/uploads\/park\.jpg$/);
+  assert.ok(reply.items.every((item) => item.location_ids[0] === reply.provider.locations[0].id));
 
   const answered = items.map((item) => ({ ...item, xinput: { form: { id: "tag-visitor-details" }, form_response: { status: "SUCCESS", submission_id: "11111111-1111-4111-8111-111111111111" } } }));
   assert.strictEqual((await run("select", { order: { ...order, items: answered } })).message.order.quote.price.value, "2350.00");

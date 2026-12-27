@@ -17,6 +17,7 @@ const itemsOf = (lines, visitTime, visitDate, xinput) => lines.map((line) => ({
   descriptor: { name: ticketName(line), code: "ENTRY_PASS" },
   price: money(line.unitPrice),
   quantity: { selected: { count: line.quantity - (line.cancelledQuantity || 0) } },
+  location_ids: [`L${line.listingId}`],
   fulfillment_ids: [fulfillmentIdOf(lines, visitTime, visitDate)],
   ...(xinput ? { xinput } : {}),
 }));
@@ -61,11 +62,22 @@ function fulfillmentOf({ id, visitDate, visitTime, state, authorization, site = 
   };
 }
 
+/** where the visit is (name, address, picture), as buyer apps show it with the offer */
+const providerOf = (quote, imageUrl) => {
+  const place = quote.place;
+  if (!place?.name) return { id: "TAG" };
+  const image = imageUrl(place.image);
+  return {
+    id: "TAG",
+    locations: [{ id: `L${quote.lines[0].listingId}`, descriptor: { name: String(place.name).slice(0, 200), ...(place.address ? { short_desc: String(place.address).slice(0, 200) } : {}), ...(image ? { images: [{ url: image, size_type: "md" }] } : {}) } }],
+  };
+};
+
 /** select and init: an offer, not yet an order */
-function offerMessage(quote, extra = {}, site, xinput) {
+function offerMessage(quote, extra = {}, site, xinput, imageUrl = () => null) {
   return {
     order: {
-      provider: { id: "TAG" },
+      provider: providerOf(quote, imageUrl),
       items: itemsOf(quote.lines, quote.visitTime, quote.visitDate, xinput),
       fulfillments: [fulfillmentOf({ id: fulfillmentIdOf(quote.lines, quote.visitTime, quote.visitDate), visitDate: quote.visitDate, visitTime: quote.visitTime, site })],
       quote: quoteOf(quote.lines, [], quote.validFor, quote.totalAmount),
@@ -97,8 +109,9 @@ function orderMessage(order, { status, authorization, cancellations = order.canc
 /** the two builders with TAG's contact filled in from the configuration */
 function createMessages(config) {
   const site = { url: config.supportUrl, email: config.supportEmail, phone: config.supportPhone };
+  const imageUrl = (path) => (path && config.publicSiteApiUrl ? new URL(path, config.publicSiteApiUrl).href : path || null);
   return {
-    offerMessage: (quote, extra) => offerMessage(quote, extra, site, xinputFor(config.subscriberUrl)),
+    offerMessage: (quote, extra) => offerMessage(quote, extra, site, xinputFor(config.subscriberUrl), imageUrl),
     orderMessage: (order, options = {}) => orderMessage(order, { ...options, site }),
   };
 }
