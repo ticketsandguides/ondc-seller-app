@@ -14,7 +14,7 @@ const createInit = (config, quoteFor, { offerMessage }) => async ({ context, mes
     message: offerMessage(quote, {
       billing,
       payments: [{ id: "PA1", collected_by: "BAP", status: "NOT-PAID", type: "PRE_ORDER" }],
-      tags: termsTags((message.order.tags || []).find((t) => t.descriptor?.code === "BAP_TERMS"), config),
+      tags: termsTags((message.order.tags || []).find((t) => t.descriptor?.code === "BAP_TERMS"), config, { settlement: false }),
       cancellation_terms: cancellationTerms(),
     }),
   };

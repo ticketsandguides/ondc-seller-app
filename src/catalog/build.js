@@ -147,7 +147,7 @@ function buildCatalog(listings, intent, config, now = new Date(), openDays = nul
 }
 
 /** the buyer app's terms as it sent them, and ours next to them: TAG accepts the buyer finder fee and the settlement terms the buyer app proposes */
-function termsTags(buyerTerms, config) {
+function termsTags(buyerTerms, config, { settlement = true } = {}) {
   const buyerValue = (code) => buyerTerms?.list?.find((e) => e.descriptor?.code === code)?.value;
   return [
     ...(buyerTerms ? [buyerTerms] : []),
@@ -155,8 +155,7 @@ function termsTags(buyerTerms, config) {
       ["BUYER_FINDER_FEES_PERCENTAGE", buyerValue("BUYER_FINDER_FEES_PERCENTAGE")],
       ["BUYER_FINDER_FEES_TYPE", buyerValue("BUYER_FINDER_FEES_TYPE")],
       ["STATIC_TERMS", config.termsUrl],
-      ["SETTLEMENT_BASIS", buyerValue("SETTLEMENT_BASIS")],
-      ["SETTLEMENT_WINDOW", buyerValue("SETTLEMENT_WINDOW")],
+      ...(settlement ? [["SETTLEMENT_BASIS", buyerValue("SETTLEMENT_BASIS")], ["SETTLEMENT_WINDOW", buyerValue("SETTLEMENT_WINDOW")]] : []),
     ]),
   ];
 }
