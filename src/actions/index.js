@@ -22,7 +22,7 @@ function createActions(config, repositories, { tag, fetchListings }) {
   return {
     search: createSearch(config, tag, fetchListings),
     select: createSelect(quoteFor, messages),
-    init: createInit(quoteFor, messages),
+    init: createInit(config, quoteFor, messages),
     confirm: createConfirm(config, repositories, tag, messages),
     status: createStatus(repositories, messages),
     cancel: createCancel(repositories, tag, messages),

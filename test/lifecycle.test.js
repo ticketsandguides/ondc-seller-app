@@ -61,7 +61,7 @@ test("a purchase from select to cancellation", async () => {
   const order = { provider: { id: "TAG" }, items };
 
   assert.strictEqual((await run("select", { order })).message.order.quote.price.value, "2350.00");
-  assert.strictEqual((await run("init", { order: { ...order, billing } })).message.order.payments[0].status, "NOT_PAID");
+  assert.strictEqual((await run("init", { order: { ...order, billing } })).message.order.payments[0].status, "NOT-PAID");
 
   const paid = { ...order, billing, payments: [{ status: "PAID", collected_by: "BAP", params: { transaction_id: "pay-1", amount: "2350.00" } }] };
   const confirmed = (await run("confirm", { order: paid })).message.order;

@@ -1,10 +1,11 @@
 const { cancellationTerms } = require("../orders/cancellationPolicy");
+const { termsTags } = require("../catalog/build");
 const { billingOf } = require("../orders/billing");
 const { refuse } = require("../orders/errors");
 const { refused } = require("./select");
 
 /** billing details are checked and echoed; they are kept with the order only once it is confirmed */
-const createInit = (quoteFor, { offerMessage }) => async ({ context, message }) => {
+const createInit = (config, quoteFor, { offerMessage }) => async ({ context, message }) => {
   const billing = billingOf(message?.order?.billing);
   if (!billing) return refused(message?.order, refuse("billing").error);
   const { quote, error } = await quoteFor(context, message.order);
@@ -12,7 +13,8 @@ const createInit = (quoteFor, { offerMessage }) => async ({ context, message }) 
   return {
     message: offerMessage(quote, {
       billing,
-      payments: [{ id: "PA1", collected_by: "BAP", status: "NOT_PAID", type: "PRE_ORDER" }],
+      payments: [{ id: "PA1", collected_by: "BAP", status: "NOT-PAID", type: "PRE_ORDER" }],
+      tags: termsTags((message.order.tags || []).find((t) => t.descriptor?.code === "BAP_TERMS"), config),
       cancellation_terms: cancellationTerms(),
     }),
   };

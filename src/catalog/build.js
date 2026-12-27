@@ -130,7 +130,6 @@ function buildCatalog(listings, intent, config, now = new Date(), openDays = nul
   if (!offered.length) return null;
 
   const buyerTerms = (intent?.tags || []).find((t) => t.descriptor?.code === "BAP_TERMS");
-  const buyerValue = (code) => buyerTerms?.list?.find((e) => e.descriptor?.code === code)?.value;
   const descriptor = { name: "Tickets and Guides", short_desc: "Experiences and event tickets", long_desc: "Book experiences and event tickets with local curators" };
   return {
     descriptor,
@@ -143,17 +142,23 @@ function buildCatalog(listings, intent, config, now = new Date(), openDays = nul
       fulfillments: offered.flatMap((listing) => listing.fulfillmentsOffered),
       payments: [{ collected_by: "BAP" }],
     }],
-    tags: [
-      ...(buyerTerms ? [buyerTerms] : []),
-      tag("BPP_TERMS", [
-        ["BUYER_FINDER_FEES_PERCENTAGE", buyerValue("BUYER_FINDER_FEES_PERCENTAGE")],
-        ["BUYER_FINDER_FEES_TYPE", buyerValue("BUYER_FINDER_FEES_TYPE")],
-        ["STATIC_TERMS", config.termsUrl],
-        ["SETTLEMENT_BASIS", buyerValue("SETTLEMENT_BASIS")],
-        ["SETTLEMENT_WINDOW", buyerValue("SETTLEMENT_WINDOW")],
-      ]),
-    ],
+    tags: termsTags(buyerTerms, config),
   };
 }
 
-module.exports = { buildCatalog, requestedWindow, customerPrice, onSale, categoryOf };
+/** the buyer app's terms as it sent them, and ours next to them: TAG accepts the buyer finder fee and the settlement terms the buyer app proposes */
+function termsTags(buyerTerms, config) {
+  const buyerValue = (code) => buyerTerms?.list?.find((e) => e.descriptor?.code === code)?.value;
+  return [
+    ...(buyerTerms ? [buyerTerms] : []),
+    tag("BPP_TERMS", [
+      ["BUYER_FINDER_FEES_PERCENTAGE", buyerValue("BUYER_FINDER_FEES_PERCENTAGE")],
+      ["BUYER_FINDER_FEES_TYPE", buyerValue("BUYER_FINDER_FEES_TYPE")],
+      ["STATIC_TERMS", config.termsUrl],
+      ["SETTLEMENT_BASIS", buyerValue("SETTLEMENT_BASIS")],
+      ["SETTLEMENT_WINDOW", buyerValue("SETTLEMENT_WINDOW")],
+    ]),
+  ];
+}
+
+module.exports = { buildCatalog, requestedWindow, customerPrice, onSale, categoryOf, termsTags };
