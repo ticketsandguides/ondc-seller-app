@@ -16,8 +16,13 @@ function tagFake() {
 const context = { transaction_id: "t1", message_id: "m1", bap_id: "buyer.example.com" };
 
 function repositories() {
-  let quote = null, order = null;
+  let quote = null, order = null, attached = null;
+  const issued = new Set(["11111111-1111-4111-8111-111111111111"]);
   return {
+    forms: {
+      async attach(c, id) { if (!issued.has(id)) return false; attached = { name: "Meera", age: 34, gender: "Female", email: "meera@example.com", phone: "9876543210" }; return true; },
+      async forTransaction() { return attached; },
+    },
     quotes: {
       async saveQuote(c, q) { quote = { ...q, quoteId: "q1" }; },
       async latestQuote() { return quote; },
@@ -92,6 +97,26 @@ test("a purchase from select to cancellation", async () => {
   assert.strictEqual((await run("rating", { order_id: confirmed.id, ratings: [{ rating_category: "FULFILLMENT", id: "F1", value: "9" }] })).error.code, "31002");
   assert.strictEqual((await run("rating", { order_id: "NOPE", ratings: [] })).error.code, "93208");
   assert.strictEqual((await run("support", { support: { ref_id: confirmed.id } })).message.support.email, "help@example.com");
+});
+
+test("the visitor-details form is offered, and the details it collects are who the tickets are booked for", async () => {
+  const tag = tagFake();
+  const actions = createActions({ supportEmail: "help@example.com", subscriberUrl: "https://seller.example.com", approvedBuyerApps: [] }, repositories(), { tag });
+  const run = (action, message) => actions[action]({ context, message });
+  const order = { provider: { id: "TAG" }, items };
+
+  const offered = (await run("select", { order })).message.order.items;
+  assert.ok(offered.every((item) => item.xinput.form.url === "https://seller.example.com/forms/visitor-details" && item.xinput.form.id === "tag-visitor-details" && item.xinput.required));
+
+  const answered = items.map((item) => ({ ...item, xinput: { form: { id: "tag-visitor-details" }, form_response: { status: "SUCCESS", submission_id: "11111111-1111-4111-8111-111111111111" } } }));
+  assert.strictEqual((await run("select", { order: { ...order, items: answered } })).message.order.quote.price.value, "2350.00");
+  const forged = answered.map((item) => ({ ...item, xinput: { ...item.xinput, form_response: { status: "SUCCESS", submission_id: "22222222-2222-4222-8222-222222222222" } } }));
+  assert.strictEqual((await run("select", { order: { ...order, items: forged } })).error.code, "30004", "a submission we never issued is refused");
+
+  await run("init", { order: { ...order, billing } });
+  const paid = { ...order, billing, payments: [{ status: "PAID", collected_by: "BAP", params: { transaction_id: "pay-2", amount: "2350.00" } }] };
+  await run("confirm", { order: paid });
+  assert.deepStrictEqual(tag.bookings[0].contact, { name: "Meera", age: 34, gender: "Female", email: "meera@example.com", phone: "9876543210" });
 });
 
 test("when buyer apps are listed, others cannot book", async () => {

@@ -3,11 +3,14 @@ const { orderIdFor, authorizationFor } = require("../orders/entryTicket");
 const { refuse } = require("../orders/errors");
 const { refused } = require("./select");
 
+/** who the tickets are for: the visitor details the buyer app collected with our form, else the billing details of the order */
+const contactOf = async (forms, context, billing) => (await forms.forTransaction(context)) || billing;
+
 /**
  * The payment was collected by the buyer app; its signed statement must match the quote to the paisa. The tickets are booked in TAG
  * first: if TAG will not book them (sold out, price changed), there is no order.
  */
-const createConfirm = (config, { quotes, orders }, tag, { orderMessage }) => async ({ context, message }) => {
+const createConfirm = (config, { quotes, orders, forms }, tag, { orderMessage }) => async ({ context, message }) => {
   let order = await orders.findByTransaction(context);
   if (!order) {
     // the money is collected by the buyer app: confirm can be limited to named ones (APPROVED_BUYER_APPS)
@@ -24,7 +27,7 @@ const createConfirm = (config, { quotes, orders }, tag, { orderMessage }) => asy
       timeSlot: quote.visitTime,
       adults: count("ADULT"),
       children: count("CHILD"),
-      contact: confirmation.billing,
+      contact: await contactOf(forms, context, confirmation.billing),
       paidAmount: Number(confirmation.paidAmount),
     });
     if (!booking.ok) return refused(message.order, refuse(booking.reason === "price" ? "quoteExpired" : "unavailable").error);

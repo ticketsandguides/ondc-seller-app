@@ -5,10 +5,11 @@ const { nack, sendCallback, sendRequest } = require("../ondc/protocol");
 const { onboardingRoutes } = require("./onboardingRoutes");
 const { actionRoutes } = require("./actionRoutes");
 const { operationsRoutes } = require("./operationsRoutes");
+const { formRoutes } = require("./formRoutes");
 const { createOperations } = require("../operations/service");
 
 /** everything the app talks to is passed in, so tests run without a network or a database */
-function createApp(config, { actions, messages, lookup = createLookup(config), send = sendCallback, operations }) {
+function createApp(config, { actions, messages, lookup = createLookup(config), send = sendCallback, operations, forms }) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", "loopback"); // nginx on this machine passes on the caller's address
@@ -27,6 +28,7 @@ function createApp(config, { actions, messages, lookup = createLookup(config), s
   }));
   app.use(express.json({ limit: "1mb", verify: (req, res, buffer) => { req.rawBody = buffer.toString("utf8"); } }));
 
+  if (forms) app.use(formRoutes(config, forms));
   app.use(onboardingRoutes(config));
   if (operations) app.use(operationsRoutes(config, operations));
   app.use(actionRoutes(config, { actions, lookup, send, messages }));

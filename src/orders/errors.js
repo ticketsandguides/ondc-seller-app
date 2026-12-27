@@ -11,6 +11,7 @@ const ERRORS = {
   billing: { code: "31002", message: "A billing name and an e-mail address or phone number are required" },
   quoteExpired: { code: "31002", message: "The quote has expired or does not match the order. Please select again" },
   payment: { code: "31002", message: "The payment does not match the quoted amount" },
+  form: { code: "30004", message: "The visitor details were not submitted, or their submission id is not valid" },
   rating: { code: "31002", message: "A rating must be a number from 1 to 5" },
 };
 

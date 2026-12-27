@@ -6,6 +6,7 @@ const { createQuoteRepository } = require("./repositories/quoteRepository");
 const { createOrderRepository } = require("./repositories/orderRepository");
 const { createIssueRepository } = require("./repositories/issueRepository");
 const { createSettlementRepository } = require("./repositories/settlementRepository");
+const { createFormRepository } = require("./repositories/formRepository");
 const { createOperations } = require("./operations/service");
 const { sendCallback, sendRequest } = require("./ondc/protocol");
 const { createActions } = require("./actions");
@@ -23,16 +24,19 @@ const pool = createPool();
 pool.on("error", (error) => console.error("Database connection lost:", error.message));
 const messages = createMessageRepository(pool);
 const repositories = {
-  quotes: createQuoteRepository(pool), orders: createOrderRepository(pool), issues: createIssueRepository(pool), settlements: createSettlementRepository(pool),
+  quotes: createQuoteRepository(pool), orders: createOrderRepository(pool), issues: createIssueRepository(pool), settlements: createSettlementRepository(pool), forms: createFormRepository(pool),
 };
 const operations = createOperations(config, { ...repositories, messages, send: sendCallback, sendRequest });
-const app = createApp(config, { actions: createActions(config, repositories, { tag: createTagClient(config) }), messages, operations });
+const app = createApp(config, { actions: createActions(config, repositories, { tag: createTagClient(config) }), messages, operations, forms: repositories.forms });
 
 // stored messages carry buyers' details: they are deleted when their retention period ends
 const purge = () => messages.purgeOlderThan(config.messageRetentionDays)
   .then((count) => count && console.log(`Deleted ${count} stored messages older than ${config.messageRetentionDays} days`))
   .catch((error) => console.error("Could not delete old messages:", error.message));
+const purgeForms = () => repositories.forms.purgeOlderThan(config.messageRetentionDays).catch((error) => console.error("Could not delete old visitor forms:", error.message));
 purge();
+purgeForms();
+setInterval(purgeForms, 24 * 3600 * 1000).unref();
 setInterval(purge, 24 * 3600 * 1000).unref();
 
 app.listen(config.port, config.host, () => console.log(`ONDC seller app listening on port ${config.port} (${config.domain})`));

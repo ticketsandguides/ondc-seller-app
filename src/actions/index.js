@@ -17,7 +17,7 @@ const { createRecon, createOnRecon } = require("./recon");
 const { createMessages } = require("../orders/orderMessage");
 
 function createActions(config, repositories, { tag, fetchListings }) {
-  const quoteFor = createQuoteFor(repositories.quotes, tag);
+  const quoteFor = createQuoteFor(repositories.quotes, tag, repositories.forms);
   const messages = createMessages(config);
   return {
     search: createSearch(config, tag, fetchListings),

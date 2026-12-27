@@ -3,6 +3,7 @@ const { cancellationTerms } = require("./cancellationPolicy");
 const { toPaise, toRupees } = require("./money");
 const { startOfDay, atClock } = require("./visitTime");
 const { fulfillmentId } = require("./fulfillmentIds");
+const { xinputFor } = require("../forms/visitorForm");
 
 const money = (value) => ({ currency: "INR", value });
 const ticketName = (line) => `${line.title} (${line.ticketType === "ADULT" ? "Adult" : "Child"})`;
@@ -10,13 +11,14 @@ const ticketName = (line) => `${line.title} (${line.ticketType === "ADULT" ? "Ad
 /** the visit to that event or experience, at the start time that was chosen when it has any */
 const fulfillmentIdOf = (lines, visitTime, visitDate) => fulfillmentId(lines[0].listingId, visitTime, visitDate);
 
-const itemsOf = (lines, visitTime, visitDate) => lines.map((line) => ({
+const itemsOf = (lines, visitTime, visitDate, xinput) => lines.map((line) => ({
   id: line.catalogItemId,
   parent_item_id: `L${line.listingId}`,
   descriptor: { name: ticketName(line), code: "ENTRY_PASS" },
   price: money(line.unitPrice),
   quantity: { selected: { count: line.quantity - (line.cancelledQuantity || 0) } },
   fulfillment_ids: [fulfillmentIdOf(lines, visitTime, visitDate)],
+  ...(xinput ? { xinput } : {}),
 }));
 
 /** TAX is what was charged above the ticket prices (GST), for the tickets still held. Cancelled tickets show as a refund of their value, plus the charge kept. */
@@ -60,11 +62,11 @@ function fulfillmentOf({ id, visitDate, visitTime, state, authorization, site = 
 }
 
 /** select and init: an offer, not yet an order */
-function offerMessage(quote, extra = {}, site) {
+function offerMessage(quote, extra = {}, site, xinput) {
   return {
     order: {
       provider: { id: "TAG" },
-      items: itemsOf(quote.lines, quote.visitTime, quote.visitDate),
+      items: itemsOf(quote.lines, quote.visitTime, quote.visitDate, xinput),
       fulfillments: [fulfillmentOf({ id: fulfillmentIdOf(quote.lines, quote.visitTime, quote.visitDate), visitDate: quote.visitDate, visitTime: quote.visitTime, site })],
       quote: quoteOf(quote.lines, [], quote.validFor, quote.totalAmount),
       ...extra,
@@ -96,7 +98,7 @@ function orderMessage(order, { status, authorization, cancellations = order.canc
 function createMessages(config) {
   const site = { url: config.supportUrl, email: config.supportEmail, phone: config.supportPhone };
   return {
-    offerMessage: (quote, extra) => offerMessage(quote, extra, site),
+    offerMessage: (quote, extra) => offerMessage(quote, extra, site, xinputFor(config.subscriberUrl)),
     orderMessage: (order, options = {}) => orderMessage(order, { ...options, site }),
   };
 }
