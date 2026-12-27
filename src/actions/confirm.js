@@ -40,6 +40,7 @@ const createConfirm = (config, { quotes, orders, forms }, tag, { orderMessage })
       visitDate: quote.visitDate,
       visitTime: quote.visitTime,
       buyerAppTerms: message.order.tags,
+      view: quote.view,
       lines: quote.lines,
     });
   }

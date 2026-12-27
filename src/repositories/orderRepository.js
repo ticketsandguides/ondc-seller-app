@@ -1,6 +1,6 @@
 /** Orders are only ever read or changed for the buyer app that placed them. */
 const ORDER_SQL = `SELECT o.order_id, o.order_status, to_char(o.visit_date, 'YYYY-MM-DD') AS visit_date, to_char(o.visit_time, 'HH24:MI') AS visit_time, o.entry_code, o.billing_name, o.billing_email,
-    o.billing_phone, o.buyer_payment_reference, o.paid_amount, o.buyer_app_terms, o.created_at, o.updated_at, o.tag_booking_id,
+    o.billing_phone, o.buyer_payment_reference, o.paid_amount, o.buyer_app_terms, o.listing_view, o.created_at, o.updated_at, o.tag_booking_id,
     t.transaction_id AS buyer_transaction_id, t.buyer_app_id, t.buyer_app_uri, t.city_code
   FROM orders o JOIN buyer_transactions t USING (transaction_id)`;
 const BY_BUYER = `${ORDER_SQL} WHERE t.buyer_app_id = $1`;
@@ -24,6 +24,7 @@ async function readOrder(db, row) {
     paymentReference: row.buyer_payment_reference,
     paidAmount: row.paid_amount,
     buyerAppTerms: row.buyer_app_terms,
+    view: row.listing_view,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
     lines: lines.rows.map((l) => ({ catalogItemId: l.catalog_item_id, listingId: l.tag_listing_id, title: l.listing_title, ticketType: l.ticket_type,
@@ -68,10 +69,10 @@ function createOrderRepository(pool) {
       await inTransaction(async (client) => {
         const inserted = await client.query(
           `INSERT INTO orders (order_id, transaction_id, quote_id, visit_date, visit_time, entry_code, billing_name, billing_email, billing_phone,
-                               buyer_payment_reference, paid_amount, buyer_app_terms, tag_booking_id)
-           VALUES ($1, $2, $3, $4, $13, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (transaction_id) DO NOTHING`,
+                               buyer_payment_reference, paid_amount, buyer_app_terms, tag_booking_id, listing_view)
+           VALUES ($1, $2, $3, $4, $13, $5, $6, $7, $8, $9, $10, $11, $12, $14) ON CONFLICT (transaction_id) DO NOTHING`,
           [order.orderId, context.transaction_id, order.quoteId, order.visitDate, order.entryCode, order.billing.name, order.billing.email || null,
-            order.billing.phone || null, order.paymentReference, order.paidAmount, order.buyerAppTerms ? JSON.stringify(order.buyerAppTerms) : null, order.tagBookingId, order.visitTime || null]
+            order.billing.phone || null, order.paymentReference, order.paidAmount, order.buyerAppTerms ? JSON.stringify(order.buyerAppTerms) : null, order.tagBookingId, order.visitTime || null, order.view ? JSON.stringify(order.view) : null]
         );
         if (!inserted.rowCount) return;
         for (const line of order.lines) {
