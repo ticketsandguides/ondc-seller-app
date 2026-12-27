@@ -1,3 +1,4 @@
+throw new Error("deliberate start-up failure to test the pipeline rollback");
 require("./env");
 const { load, missing } = require("./config");
 const { createPool } = require("./db/pool");
