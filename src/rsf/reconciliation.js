@@ -88,6 +88,8 @@ function orderForRecon(order, receipts, now = new Date()) {
   return {
     id: order.orderId,
     status: order.status === "CANCELLED" ? "CANCELLED" : "COMPLETED",
+    // the schema and its examples carry the order's price in quote; the spec's field table (and buyer apps' checks) read amount: both are sent
+    amount: money(books.paid),
     quote: { price: money(books.paid) },
     settlements: mine.map((receipt, index) => ({
       id: receipt.settlementId,

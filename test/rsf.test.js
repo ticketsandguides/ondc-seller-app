@@ -94,6 +94,7 @@ test("TAG starts a recon from what it holds and records the buyer app's on_recon
   assert.strictEqual(action, "recon");
   assert.deepStrictEqual([c.domain, c.version, c.bap_id], ["ONDC:NTS10", "2.1.0", buyerApp.id]);
   const sentOrder = payload.message.orders[0];
+  assert.strictEqual(sentOrder.amount.value, sentOrder.quote.price.value, "the price is sent as amount and as quote");
   assert.deepStrictEqual([sentOrder.id, sentOrder.settlements[0].receiver_status, sentOrder.settlements[0].amount.value, sentOrder.settlements[0].commission.value], ["TAG-ORDER-1", "SETTLED", "970.00", "30.00"]);
   assert.deepStrictEqual(logged, [{ action: "recon", failure: undefined }]);
 
