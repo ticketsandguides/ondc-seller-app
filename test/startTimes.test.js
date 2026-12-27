@@ -54,6 +54,16 @@ test("a window ends at the end time written, else at the start plus the duration
   assert.deepStrictEqual(range(buildCatalog([open], ask, config, at), "F9-20261222"), { start: "2026-12-21T18:30:00.000Z", end: "2026-12-22T18:29:59.000Z" });
 });
 
+test("a listing's own length and an event's opening hours decide the window", () => {
+  const ask = asking("2026-12-22T00:00:00+05:30", "2026-12-22T23:59:59+05:30");
+  const exact = { ...tour, timeSlots: ["9:00 AM"], durationMinutes: 150, duration: "Half Day (4–6 hrs)" };
+  assert.deepStrictEqual(range(buildCatalog([exact], ask, config, at), "F9-0900-20261222"), { start: "2026-12-22T03:30:00.000Z", end: "2026-12-22T06:00:00.000Z" });
+  const festival = { ...tour, id: 8, kind: "events", timeSlots: [], dailyHours: { open: "10:00", close: "21:00", minutes: 660 }, eventStartDate: "2026-12-22", eventEndDate: "2026-12-22" };
+  assert.deepStrictEqual(range(buildCatalog([festival], ask, config, at), "F8-20261222"), { start: "2026-12-22T04:30:00.000Z", end: "2026-12-22T15:30:00.000Z" });
+  const withSlots = { ...festival, timeSlots: ["10:00 AM", "4:00 PM"] };
+  assert.deepStrictEqual(range(buildCatalog([withSlots], ask, config, at), "F8-1600-20261222"), { start: "2026-12-22T10:30:00.000Z", end: "2026-12-22T15:30:00.000Z" });
+});
+
 test("only the days the buyer asked for are offered, for experiences and events, up to the most days set", () => {
   const event = { ...tour, id: 8, kind: "events", timeSlots: [], eventStartDate: "2027-03-18", eventEndDate: "2027-03-31" };
   const noSlots = { ...tour, id: 7, timeSlots: [] };

@@ -49,19 +49,25 @@ function itemsFor(listing, config) {
 }
 
 /**
- * The windows a listing is visited in on one day, from what the listing says: with start times, one for each, ending at the end time written
- * with it ("9:00 AM - 1:00 PM"), else at the start plus the listing's duration, else at the end of the day; with none, the whole day.
+ * The windows a listing is visited in on one day, from what the listing says. With start times, one for each, ending at the end time written
+ * with it ("9:00 AM - 1:00 PM"), else at the start plus how long a visit lasts (the listing's minutes, else its older duration text), else, for an
+ * event, when it closes that day, else at the end of the day. With no start times, an event is open for its hours and anything else for the whole day.
  */
 function windowsOf(listing, day) {
-  const length = durationMinutes(listing.duration);
+  const length = listing.durationMinutes || durationMinutes(listing.duration);
+  const hours = listing.dailyHours;
+  const closing = hours ? (hours.close > hours.open ? atClock(day, hours.close) : atClock(addDays(day, 1), hours.close)) : null;
   const slots = (listing.timeSlots || []).map(slotWindow).filter(Boolean);
-  if (!slots.length) return [{ clock: null, start: startOfDay(day), end: endOfDay(day) }];
+  if (!slots.length) {
+    return hours ? [{ clock: null, start: atClock(day, hours.open), end: closing }] : [{ clock: null, start: startOfDay(day), end: endOfDay(day) }];
+  }
   const byStart = new Map(slots.map((slot) => [slot.start, slot]));
   return [...byStart.values()].sort((a, b) => a.start.localeCompare(b.start)).map((slot) => {
     const start = atClock(day, slot.start);
     const stated = slot.end && slot.end > slot.start ? atClock(day, slot.end) : null;
     const counted = length ? new Date(Date.parse(start) + length * 60000).toISOString() : null;
-    const end = stated || (counted && counted < endOfDay(day) ? counted : endOfDay(day));
+    const limit = closing || endOfDay(day);
+    const end = stated || (counted && counted < limit ? counted : limit);
     return { clock: slot.start, start, end };
   });
 }
