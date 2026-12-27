@@ -80,7 +80,7 @@ function createOperations(config, { issues, orders, settlements, messages, send,
         return { status: 200, transactionId: context.transaction_id, messageId: context.message_id };
       } catch (error) {
         await messages.recordOutgoing(context, "recon", error.sent || payload, error.message);
-        return { status: 502, error: `The buyer app could not be reached: ${error.message}` };
+        return { status: 502, transactionId: context.transaction_id, error: `The buyer app could not be reached: ${error.message}` };
       }
     },
 

@@ -11,7 +11,7 @@ function operationsRoutes(config, operations) {
   const router = express.Router();
   if (!config.staffApiKey) return router;
   const staff = (req, res, next) => (sameKey(req.get("x-staff-key"), config.staffApiKey) ? next() : res.status(401).json({ error: "Staff key required" }));
-  const answer = (res) => ({ status, error, ...rest }) => res.status(status).json(error ? { error } : rest);
+  const answer = (res) => ({ status, error, ...rest }) => res.status(status).json(error ? { error, ...(rest.transactionId ? { transactionId: rest.transactionId } : {}) } : rest);
   const wrap = (work) => (req, res) => work(req, res).catch((error) => {
     console.error("Staff request failed:", error.message);
     res.status(500).json({ error: "Could not complete the request" });
