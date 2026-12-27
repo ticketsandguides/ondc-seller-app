@@ -4,8 +4,13 @@ const { ack, nack, requireSignature, callbackUrl } = require("../ondc/protocol")
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** the domain and version each action is spoken in: reconciliation (RSF) has its own, everything else is the seller's domain */
+const RECON = { domain: "ONDC:NTS10", version: "2.1.0" };
+const rulesFor = (action, config) => (action === "recon" || action === "on_recon" ? RECON : { domain: config.domain, version: "2.0.0" });
+
 function contextProblem(context, action, config) {
-  if (context.action !== action || context.domain !== config.domain || context.version !== "2.0.0") return "Invalid context";
+  const rules = rulesFor(action, config);
+  if (context.action !== action || context.domain !== rules.domain || context.version !== rules.version) return "Invalid context";
   if (!UUID.test(context.transaction_id) || !UUID.test(context.message_id)) return "transaction_id and message_id must be UUIDs";
   try {
     callbackUrl(context, action);
@@ -24,10 +29,10 @@ function actionRoutes(config, { actions, lookup, send, messages }) {
     if (!payload) return;
     try {
       const sent = await send(config, context, action, payload);
-      await messages.recordOutgoing(context, action, sent || payload);
+      await messages.recordOutgoing(context, `on_${action}`, sent || payload);
       console.log(`on_${action} sent (transaction ${context.transaction_id})`);
     } catch (error) {
-      await messages.recordOutgoing(context, action, error.sent || payload, error.message);
+      await messages.recordOutgoing(context, `on_${action}`, error.sent || payload, error.message);
       throw error;
     }
   };

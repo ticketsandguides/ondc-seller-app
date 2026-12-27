@@ -14,6 +14,14 @@ const createMessageRepository = (pool) => ({
     return result.rowCount === 1;
   },
 
+  /** a conversation TAG starts itself (a recon): it has to exist before its messages are recorded */
+  async startTransaction(context) {
+    await pool.query(
+      `INSERT INTO buyer_transactions (transaction_id, buyer_app_id, buyer_app_uri, city_code) VALUES ($1, $2, $3, $4) ON CONFLICT (transaction_id) DO NOTHING`,
+      [context.transaction_id, context.bap_id, context.bap_uri, context.location?.city?.code || null]
+    );
+  },
+
   async purgeOlderThan(days) {
     return (await pool.query("DELETE FROM network_messages WHERE recorded_at < now() - make_interval(days => $1)", [days])).rowCount;
   },
@@ -23,7 +31,7 @@ const createMessageRepository = (pool) => ({
       `INSERT INTO network_messages (transaction_id, message_id, action, direction, delivery_status, failure_reason, payload)
        VALUES ($1, $2, $3, 'OUTGOING', $4, $5, $6)
        ON CONFLICT (transaction_id, message_id, action, direction) DO UPDATE SET delivery_status = EXCLUDED.delivery_status, failure_reason = EXCLUDED.failure_reason`,
-      [context.transaction_id, context.message_id, `on_${action}`, failureReason ? "FAILED" : "SENT", failureReason, payload]
+      [context.transaction_id, context.message_id, action, failureReason ? "FAILED" : "SENT", failureReason, payload]
     );
   },
 });

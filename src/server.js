@@ -4,6 +4,10 @@ const { createPool } = require("./db/pool");
 const { createMessageRepository } = require("./repositories/messageRepository");
 const { createQuoteRepository } = require("./repositories/quoteRepository");
 const { createOrderRepository } = require("./repositories/orderRepository");
+const { createIssueRepository } = require("./repositories/issueRepository");
+const { createSettlementRepository } = require("./repositories/settlementRepository");
+const { createOperations } = require("./operations/service");
+const { sendCallback, sendRequest } = require("./ondc/protocol");
 const { createActions } = require("./actions");
 const { createTagClient } = require("./tag/client");
 const { createApp } = require("./http/app");
@@ -18,10 +22,11 @@ const config = load();
 const pool = createPool();
 pool.on("error", (error) => console.error("Database connection lost:", error.message));
 const messages = createMessageRepository(pool);
-const app = createApp(config, {
-  actions: createActions(config, { quotes: createQuoteRepository(pool), orders: createOrderRepository(pool) }, { tag: createTagClient(config) }),
-  messages,
-});
+const repositories = {
+  quotes: createQuoteRepository(pool), orders: createOrderRepository(pool), issues: createIssueRepository(pool), settlements: createSettlementRepository(pool),
+};
+const operations = createOperations(config, { ...repositories, messages, send: sendCallback, sendRequest });
+const app = createApp(config, { actions: createActions(config, repositories, { tag: createTagClient(config) }), messages, operations });
 
 // stored messages carry buyers' details: they are deleted when their retention period ends
 const purge = () => messages.purgeOlderThan(config.messageRetentionDays)

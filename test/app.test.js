@@ -56,7 +56,7 @@ test("a request is acknowledged, replied to once, and a repeat is not processed 
   const { call, sent, messages } = await start(t, { search: async () => ({ message: { catalog: {} } }) });
   for (let i = 0; i < 2; i++) assert.strictEqual((await call("/search", { context })).body.message.ack.status, "ACK");
   assert.strictEqual(sent.length, 1);
-  assert.deepStrictEqual(messages.outgoing, [{ action: "search", failure: undefined }]);
+  assert.deepStrictEqual(messages.outgoing, [{ action: "on_search", failure: undefined }]);
 });
 
 test("a doubled slash in front of the action is accepted", async (t) => {
@@ -85,4 +85,30 @@ test("the registry's subscription challenge is answered", () => {
   const cipher = crypto.createCipheriv("aes-256-ecb", shared, null);
   const challenge = Buffer.concat([cipher.update("hello"), cipher.final()]).toString("base64");
   assert.strictEqual(answerChallenge(challenge, ours.privateKey.toString("base64"), registry.publicKey.toString("base64")), "hello");
+});
+
+test("reconciliation is spoken in its own domain and version, not the seller's", async (t) => {
+  const { call, sent } = await start(t, { recon: async () => ({ message: { orders: [] } }), issue: async () => null });
+  const recon = { ...context, action: "recon", message_id: crypto.randomUUID() };
+  assert.strictEqual((await call("/recon", { context: recon })).body.message.ack.status, "NACK", "the seller's domain is refused for recon");
+  const right = { ...recon, domain: "ONDC:NTS10", version: "2.1.0", message_id: crypto.randomUUID() };
+  assert.strictEqual((await call("/recon", { context: right })).body.message.ack.status, "ACK");
+  assert.strictEqual(sent.length, 1);
+  assert.strictEqual((await call("/issue", { context: { ...right, action: "issue" } })).body.message.ack.status, "NACK", "recon's domain is refused for issues");
+});
+
+test("the staff API is absent without a key, and refuses a wrong one", async (t) => {
+  const calls = [];
+  const operations = { listIssues: async () => (calls.push("list"), []) };
+  const get = async (config, headers = {}) => {
+    const server = createApp(config, { actions: {}, messages: memoryMessages(), lookup: async () => null, operations }).listen(0);
+    t.after(() => server.close());
+    return (await fetch(`http://127.0.0.1:${server.address().port}/staff/issues`, { headers })).status;
+  };
+  const key = "k".repeat(32);
+  assert.strictEqual(await get({ ...seller, staffApiKey: "" }, { "x-staff-key": key }), 404);
+  assert.strictEqual(await get({ ...seller, staffApiKey: key }), 401);
+  assert.strictEqual(await get({ ...seller, staffApiKey: key }, { "x-staff-key": "k".repeat(31) }), 401);
+  assert.strictEqual(await get({ ...seller, staffApiKey: key }, { "x-staff-key": key }), 200);
+  assert.deepStrictEqual(calls, ["list"]);
 });

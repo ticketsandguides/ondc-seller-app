@@ -24,7 +24,9 @@ npm run dev
 |---|---|
 | `src/ondc/` | The network protocol: signing, registry lookup, ACK/NACK, `on_*` replies |
 | `src/http/` | Routes only: onboarding and the seller actions |
-| `src/actions/` | One handler per ONDC action |
+| `src/actions/` | One handler per ONDC action (including `issue`, `issue_status`, `recon`, `on_recon`) |
+| `src/igm/`, `src/rsf/` | Complaint (IGM 2.0.0) and reconciliation (RSF 2.1.0) rules, with no database or network |
+| `src/operations/` | What TAG staff do about complaints and settlements, then tell the buyer app |
 | `src/catalog/` | Turning TAG listings into an ONDC catalogue |
 | `src/orders/` | Pricing rules, with no database or network |
 | `src/repositories/` | All SQL |
@@ -51,6 +53,9 @@ npm run dev
 | `order_lines` | One ticket type in an order, with how many were cancelled |
 | `order_cancellations` | One cancellation carried out, with refund and charge |
 | `order_ratings` | One rating of an order |
+| `issues`, `issue_actions`, `issue_resolutions` | A complaint, each step taken on it, and each resolution offered |
+| `settlement_receipts` | Money TAG has recorded as received for an order, by settlement id |
+| `reconciliations` | The outcome of one reconciliation of an order, whoever started it |
 | `schema_migrations` | One applied migration |
 
 ## TAG
@@ -72,7 +77,9 @@ Listings are read from TAG's public API. Price, availability, booking and cancel
 
 ## Not done yet
 
-- The buyer app collects the money and pays any refund. Settlement (RSF) and issue (IGM) flows are not built.
+- The buyer app collects the money and pays any refund. Complaints (IGM 2.0.0: `issue`, `issue_status`) and reconciliation (RSF 2.1.0: `recon`, `on_recon`) are built; the RSF `settle` and `report` actions are not active in the 2.1.0 draft and are not built.
+- Complaints and settlements are handled by staff through `/staff/*` (set `STAFF_API_KEY`, at least 32 characters; send it as `x-staff-key`; the routes do not exist without it): list and read issues, `request-info`, `propose-resolutions`, `resolve`, record a `settlement-receipts` entry, start a recon for an order, read its reconciliations. A refund resolution is recorded and sent to the buyer app; the money itself is still paid by the buyer app.
+- A SETTLED settlement is agreed in a recon only when a receipt for it has been recorded here.
 - No add-ons, stays or transport.
 - A booking made by a `confirm` that then fails to be saved here stays in TAG until the buyer app confirms again.
 - `track` answers NACK: an entry pass has nothing to track.

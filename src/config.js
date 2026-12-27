@@ -25,6 +25,8 @@ function load(env = process.env) {
     requestsPerMinute: Number(env.REQUESTS_PER_MINUTE) || 1200,
     catalogApiUrl: (env.CATALOG_API_URL || "https://dev.ticketsandguides.com/api").replace(/\/$/, ""),
     channelKey: env.SELLER_CHANNEL_KEY,
+    // TAG staff API for complaints and settlements: off unless a key of at least 32 characters is set
+    staffApiKey: String(env.STAFF_API_KEY || "").length >= 32 ? env.STAFF_API_KEY : "",
     // empty (the ONDC way): any registered buyer app may confirm. Naming buyer apps limits confirm to them.
     approvedBuyerApps: String(env.APPROVED_BUYER_APPS || "").split(",").map((id) => id.trim()).filter(Boolean),
     publicSiteApiUrl: env.PUBLIC_API_URL || "https://dev.ticketsandguides.com",

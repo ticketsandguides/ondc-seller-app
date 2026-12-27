@@ -1,0 +1,91 @@
+/**
+ * What TAG's own staff do about complaints and settlements: ask the buyer for information, propose and carry out a resolution, record money received,
+ * start a reconciliation. Each change is saved first and then sent to the buyer app; a message that could not be sent is reported, never lost,
+ * because the saved issue is what the buyer app reads with issue_status.
+ */
+const crypto = require("node:crypto");
+const { requestInfo, proposeResolutions, resolve, toIssue } = require("../igm/issue");
+const { orderForRecon, STATUSES } = require("../rsf/reconciliation");
+const { toPaise, toRupees } = require("../orders/money");
+
+const SETTLEMENT_DOMAIN = "ONDC:NTS10";
+
+function createOperations(config, { issues, orders, settlements, messages, send, sendRequest }) {
+  /** a message of ours inside a conversation the buyer app started: a new message id, the buyer app's own address */
+  const contextOf = (buyerApp, transactionId, domain, version, ttl) => ({
+    domain, location: { country: { code: config.country }, city: { code: buyerApp.city || "*" } },
+    version, bap_id: buyerApp.id, bap_uri: buyerApp.uri, transaction_id: transactionId, message_id: crypto.randomUUID(), ttl,
+  });
+
+  async function tell(issue) {
+    const context = contextOf(issue.buyerApp, issue.transactionId, config.domain, "2.0.0", "PT30S");
+    const payload = { message: { issue: toIssue(issue, config) } };
+    try {
+      const sent = await send(config, context, "issue", payload);
+      await messages.recordOutgoing(context, "on_issue", sent || payload);
+      return { sent: true };
+    } catch (error) {
+      await messages.recordOutgoing(context, "on_issue", error.sent || payload, error.message);
+      return { sent: false, sendError: error.message };
+    }
+  }
+
+  const change = async (issueId, make) => {
+    const issue = await issues.findById(issueId);
+    if (!issue) return { status: 404, error: "No such issue" };
+    const made = await make(issue);
+    if (made.error) return { status: 400, error: made.error };
+    await issues.save(made.issue);
+    return { status: 200, issue: made.issue, ...(await tell(made.issue)) };
+  };
+
+  return {
+    listIssues: (status) => issues.list({ status }),
+    getIssue: (issueId) => issues.findById(issueId),
+
+    askForInformation: (issueId, items) => change(issueId, (issue) => requestInfo(issue, items, config)),
+
+    proposeResolutions: (issueId, options) => change(issueId, async (issue) => {
+      const order = await orders.findAnywhere(issue.orderId);
+      const refunded = (order?.cancellations || []).reduce((total, c) => total + toPaise(c.refundAmount), 0);
+      return proposeResolutions(issue, options, config, toRupees(Math.max(toPaise(order?.paidAmount) - refunded, 0)));
+    }),
+
+    resolveIssue: (issueId) => change(issueId, (issue) => resolve(issue, config)),
+
+    async recordReceipt({ settlementId, orderId, status, amount, refNo }) {
+      if (!settlementId || !orderId) return { status: 400, error: "settlementId and orderId are required" };
+      if (!STATUSES.includes(status)) return { status: 400, error: `status must be one of ${STATUSES.join(", ")}` };
+      if (amount !== undefined && amount !== null && !(Number(amount) >= 0)) return { status: 400, error: "amount must be a number, 0 or more" };
+      if (!(await orders.findAnywhere(orderId))) return { status: 404, error: "No such order" };
+      try {
+        await settlements.saveReceipt({ settlementId, orderId, status, amount: amount === undefined ? null : amount, refNo });
+      } catch (error) {
+        return { status: 409, error: error.message };
+      }
+      return { status: 200 };
+    },
+
+    /** TAG asks the buyer app that collected the money to reconcile an order */
+    async startRecon(orderId) {
+      const order = await orders.findAnywhere(orderId);
+      if (!order) return { status: 404, error: "No such order" };
+      const receipts = await settlements.receiptsForOrder(order.orderId);
+      const context = contextOf(order.buyerApp, crypto.randomUUID(), SETTLEMENT_DOMAIN, "2.1.0", "P1D");
+      await messages.startTransaction(context);
+      const payload = { message: { orders: [orderForRecon(order, receipts)] } };
+      try {
+        const sent = await sendRequest(config, context, "recon", payload);
+        await messages.recordOutgoing(context, "recon", sent || payload);
+        return { status: 200, transactionId: context.transaction_id, messageId: context.message_id };
+      } catch (error) {
+        await messages.recordOutgoing(context, "recon", error.sent || payload, error.message);
+        return { status: 502, error: `The buyer app could not be reached: ${error.message}` };
+      }
+    },
+
+    reconciliations: (orderId) => settlements.reconciliationsForOrder(orderId),
+  };
+}
+
+module.exports = { createOperations };

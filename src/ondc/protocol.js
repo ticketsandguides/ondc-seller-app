@@ -25,20 +25,31 @@ function requireSignature(lookup) {
 }
 
 /** replies go only to an HTTPS address on the buyer app's own host, so a request cannot point the server anywhere else */
-function callbackUrl(context, action) {
+function buyerUrl(context, endpoint) {
   const url = new URL(context.bap_uri);
   const host = url.hostname.toLowerCase(), id = String(context.bap_id).toLowerCase().split("/")[0];
   if (url.protocol !== "https:" || (host !== id && !host.endsWith(`.${id}`))) throw new Error("bap_uri is not an HTTPS address of the buyer app");
-  return `${url.origin}${url.pathname.replace(/\/$/, "")}/on_${action}`;
+  return `${url.origin}${url.pathname.replace(/\/$/, "")}/${endpoint}`;
+}
+
+const callbackUrl = (context, action) => buyerUrl(context, `on_${action}`);
+
+/** a message TAG starts (for example a recon), to the buyer app's own address */
+async function sendRequest(config, context, action, payload, fetchImpl = fetch) {
+  return post(config, buyerUrl(context, action), { ...context, action }, payload, fetchImpl);
 }
 
 async function sendCallback(config, context, action, payload, fetchImpl = fetch) {
+  return post(config, callbackUrl(context, action), { ...context, action: `on_${action}` }, payload, fetchImpl);
+}
+
+async function post(config, url, context, payload, fetchImpl) {
   const body = JSON.stringify({
-    context: { ...context, action: `on_${action}`, bpp_id: config.subscriberId, bpp_uri: config.subscriberUrl, timestamp: new Date().toISOString() },
+    context: { ...context, bpp_id: config.subscriberId, bpp_uri: config.subscriberUrl, timestamp: new Date().toISOString() },
     ...payload,
   });
   const sent = JSON.parse(body);
-  const response = await fetchImpl(callbackUrl(context, action), {
+  const response = await fetchImpl(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: authorizationHeader(body, config) },
     body,
@@ -49,4 +60,4 @@ async function sendCallback(config, context, action, payload, fetchImpl = fetch)
   return sent;
 }
 
-module.exports = { ack, nack, requireSignature, callbackUrl, sendCallback };
+module.exports = { ack, nack, requireSignature, callbackUrl, buyerUrl, sendCallback, sendRequest };

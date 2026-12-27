@@ -1,7 +1,9 @@
 /** Orders are only ever read or changed for the buyer app that placed them. */
 const ORDER_SQL = `SELECT o.order_id, o.order_status, to_char(o.visit_date, 'YYYY-MM-DD') AS visit_date, to_char(o.visit_time, 'HH24:MI') AS visit_time, o.entry_code, o.billing_name, o.billing_email,
-    o.billing_phone, o.buyer_payment_reference, o.paid_amount, o.buyer_app_terms, o.created_at, o.updated_at, o.tag_booking_id
-  FROM orders o JOIN buyer_transactions t USING (transaction_id) WHERE t.buyer_app_id = $1`;
+    o.billing_phone, o.buyer_payment_reference, o.paid_amount, o.buyer_app_terms, o.created_at, o.updated_at, o.tag_booking_id,
+    t.transaction_id AS buyer_transaction_id, t.buyer_app_id, t.buyer_app_uri, t.city_code
+  FROM orders o JOIN buyer_transactions t USING (transaction_id)`;
+const BY_BUYER = `${ORDER_SQL} WHERE t.buyer_app_id = $1`;
 
 async function readOrder(db, row) {
   if (!row) return null;
@@ -13,6 +15,7 @@ async function readOrder(db, row) {
   return {
     orderId: row.order_id,
     tagBookingId: row.tag_booking_id,
+    buyerApp: { id: row.buyer_app_id, uri: row.buyer_app_uri, city: row.city_code },
     status: row.order_status,
     visitDate: row.visit_date,
     visitTime: row.visit_time,
@@ -46,13 +49,18 @@ function createOrderRepository(pool) {
   };
 
   const findByTransaction = async (context) =>
-    readOrder(pool, (await pool.query(`${ORDER_SQL} AND o.transaction_id = $2`, [context.bap_id, context.transaction_id])).rows[0]);
+    readOrder(pool, (await pool.query(`${BY_BUYER} AND o.transaction_id = $2`, [context.bap_id, context.transaction_id])).rows[0]);
 
   return {
     findByTransaction,
 
+    /** an order of any buyer app: for TAG's own staff (reconciliation), never for a buyer app's request */
+    async findAnywhere(orderId) {
+      return readOrder(pool, (await pool.query(`${ORDER_SQL} WHERE o.order_id = $1`, [String(orderId)])).rows[0]);
+    },
+
     async findById(context, orderId) {
-      return readOrder(pool, (await pool.query(`${ORDER_SQL} AND o.order_id = $2`, [context.bap_id, String(orderId)])).rows[0]);
+      return readOrder(pool, (await pool.query(`${BY_BUYER} AND o.order_id = $2`, [context.bap_id, String(orderId)])).rows[0]);
     },
 
     /** one order per transaction: a second confirm gets the order that already exists */
@@ -82,7 +90,7 @@ function createOrderRepository(pool) {
      */
     async changeOrder(context, orderId, reasonId, decide) {
       return inTransaction(async (client) => {
-        const find = async () => (await client.query(`${ORDER_SQL} AND o.order_id = $2 FOR UPDATE OF o`, [context.bap_id, String(orderId)])).rows[0];
+        const find = async () => (await client.query(`${BY_BUYER} AND o.order_id = $2 FOR UPDATE OF o`, [context.bap_id, String(orderId)])).rows[0];
         const order = await readOrder(client, await find());
         if (!order) return { order: null };
         const plan = (await decide(order))?.cancellation;
