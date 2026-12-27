@@ -12,6 +12,14 @@ const ticketName = (line) => `${line.title} (${line.ticketType === "ADULT" ? "Ad
 /** the visit to that event or experience, at the start time that was chosen when it has any */
 const fulfillmentIdOf = (lines, visitTime, visitDate) => fulfillmentId(lines[0].listingId, visitTime, visitDate);
 
+/** who the ticket is for, as TAG's website treats it: a child is under 18 and an adult is 18 or over */
+const farePolicyOf = (line) => ({
+  descriptor: { code: "FARE_POLICY" },
+  list: line.ticketType === "ADULT"
+    ? [{ descriptor: { code: "MIN_AGE" }, value: "18" }]
+    : [{ descriptor: { code: "MIN_AGE" }, value: "1" }, { descriptor: { code: "MAX_AGE" }, value: "17" }],
+});
+
 const itemsOf = (lines, visitTime, visitDate, xinput, view = {}) => lines.map((line) => ({
   id: line.catalogItemId,
   parent_item_id: `L${line.listingId}`,
@@ -19,7 +27,7 @@ const itemsOf = (lines, visitTime, visitDate, xinput, view = {}) => lines.map((l
   price: money(line.unitPrice),
   quantity: { selected: { count: line.quantity - (line.cancelledQuantity || 0) }, ...(view.image ? { minimum: { count: line.ticketType === "ADULT" ? 1 : 0 }, maximum: { count: 10 } } : {}) },
   ...(view.categoryId ? { category_ids: [view.categoryId] } : {}),
-  tags: [{ descriptor: { code: "FARE_POLICY" }, list: [{ descriptor: { code: "REFUND_ELIGIBLE" }, value: "yes" }] }],
+  tags: [farePolicyOf(line)],
   location_ids: [`L${line.listingId}`],
   fulfillment_ids: [fulfillmentIdOf(lines, visitTime, visitDate)],
   ...(xinput ? { xinput } : {}),
