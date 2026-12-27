@@ -13,7 +13,7 @@ function readSelection(order) {
   if (order?.provider?.id !== "TAG" || !Array.isArray(order.items) || !order.items.length) return refuse("unavailable");
   // the fulfillment the buyer picked names the day and the start time; a day sent only as a timestamp is read too
   const picked = readFulfillmentId(order.fulfillments?.[0]?.id) || readFulfillmentId(order.items[0]?.fulfillment_ids?.[0]) || {};
-  const selection = { listingId: null, visitDate: picked.day || istDay(order.fulfillments?.[0]?.stops?.[0]?.time?.timestamp) || null, timeSlot: picked.clock || null, adults: 0, children: 0 };
+  const selection = { listingId: null, visitDate: picked.day || istDay(order.fulfillments?.[0]?.stops?.[0]?.time?.timestamp || order.fulfillments?.[0]?.stops?.[0]?.time?.range?.start) || null, timeSlot: picked.clock || null, adults: 0, children: 0 };
   const seen = new Set();
   for (const item of order.items) {
     const match = /^L(\d+)-(adult|child)$/.exec(String(item.id));

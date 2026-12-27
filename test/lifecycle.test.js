@@ -69,7 +69,8 @@ test("a purchase from select to cancellation", async () => {
   assert.ok(confirmed.fulfillments[0].stops[0].authorization.token.length > 100);
   const stop = confirmed.fulfillments[0].stops[0];
   assert.strictEqual(stop.id, "1");
-  assert.match(stop.time.timestamp, /Z$/);
+  assert.match(stop.time.range.start, /Z$/);
+  assert.match(stop.time.range.end, /Z$/);
   assert.match(stop.authorization.valid_from, /Z$/);
   assert.match(stop.authorization.valid_to, /Z$/);
   assert.strictEqual(stop.instructions.additional_desc.url, "https://example.com");

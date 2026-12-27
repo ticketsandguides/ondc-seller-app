@@ -1,7 +1,7 @@
 /** The ONDC "order" object, built the same way for every reply from select to cancel. */
 const { cancellationTerms } = require("./cancellationPolicy");
 const { toPaise, toRupees } = require("./money");
-const { startOfDay, atClock } = require("./visitTime");
+const { startOfDay, endOfDay, atClock } = require("./visitTime");
 const { fulfillmentId } = require("./fulfillmentIds");
 const { xinputFor } = require("../forms/visitorForm");
 
@@ -48,7 +48,8 @@ function fulfillmentOf({ id, visitDate, visitTime, state, authorization, site = 
     id: "1",
     type: "START",
     ...(site.url ? { instructions: { additional_desc: { url: site.url, content_type: "text/html" } } } : {}),
-    ...(visitDate ? { time: { timestamp: visitTime ? atClock(visitDate, visitTime) : startOfDay(visitDate) } } : {}),
+    // a start time that was chosen is the moment the visit starts; with none, the visit can be made at any time that day, which is the whole day
+    ...(visitDate ? { time: visitTime ? { timestamp: atClock(visitDate, visitTime) } : { range: { start: startOfDay(visitDate), end: endOfDay(visitDate) } } } : {}),
     ...(authorization ? { authorization } : {}),
   };
   const contact = { ...(site.phone ? { phone: site.phone } : {}), ...(site.email ? { email: site.email } : {}) };
