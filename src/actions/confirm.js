@@ -44,7 +44,10 @@ const createConfirm = (config, { quotes, orders, forms }, tag, { orderMessage })
       lines: quote.lines,
     });
   }
-  return { message: orderMessage(order, { authorization: await authorizationFor(order) }) };
+  const reply = { message: orderMessage(order, { authorization: await authorizationFor(order) }) };
+  // the reply above is the booking as it was confirmed; for a certification buyer app the visit is then taken as made, so its next status call finds the order completed
+  if (config.certificationBuyerApps?.includes(context.bap_id)) await orders.markCompleted(order.orderId);
+  return reply;
 };
 
 module.exports = { createConfirm };

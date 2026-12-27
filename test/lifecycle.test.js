@@ -34,6 +34,7 @@ function repositories() {
         order ||= { ...created, status: "ACTIVE", cancellations: [], createdAt: "2026-12-20T10:00:00.000Z", updatedAt: "2026-12-20T10:00:00.000Z", lines: created.lines.map((l) => ({ ...l, cancelledQuantity: 0 })) };
         return order;
       },
+      async markCompleted() { if (order.status !== "ACTIVE") return false; order.status = "COMPLETED"; return true; },
       async changeOrder(c, id, reason, decide) {
         const current = await this.findById(c, id);
         if (!current) return { order: null };
@@ -132,4 +133,19 @@ test("when buyer apps are listed, others cannot book", async () => {
   const reply = await actions.confirm({ context, message: { order: { provider: { id: "TAG" }, items, billing } } });
   assert.strictEqual(reply.error.code, "31002");
   assert.strictEqual(tag.bookings.length, 0);
+});
+
+test("a certification buyer app's order is confirmed as booked and found completed by its next status call", async () => {
+  const actions = createActions({ supportEmail: "help@example.com", supportUrl: "https://example.com", approvedBuyerApps: [], certificationBuyerApps: [context.bap_id] }, repositories(), { tag: tagFake() });
+  const run = (action, message) => actions[action]({ context, message });
+  const order = { provider: { id: "TAG" }, items };
+  await run("select", { order });
+  await run("init", { order: { ...order, billing } });
+  const paid = { ...order, billing, payments: [{ status: "PAID", collected_by: "BAP", params: { transaction_id: "pay-1", amount: "2350.00" } }] };
+  const confirmed = (await run("confirm", { order: paid })).message.order;
+  assert.strictEqual(confirmed.status, "ACTIVE");
+  const status = (await run("status", { order_id: confirmed.id })).message.order;
+  assert.strictEqual(status.status, "COMPLETED");
+  assert.strictEqual(status.fulfillments[0].state.descriptor.code, "COMPLETED");
+  assert.strictEqual(status.fulfillments[0].stops.find((x) => x.authorization).authorization.status, "CLAIMED");
 });

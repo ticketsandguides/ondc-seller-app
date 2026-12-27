@@ -29,6 +29,8 @@ function load(env = process.env) {
     staffApiKey: String(env.STAFF_API_KEY || "").length >= 32 ? env.STAFF_API_KEY : "",
     // empty (the ONDC way): any registered buyer app may confirm. Naming buyer apps limits confirm to them.
     approvedBuyerApps: String(env.APPROVED_BUYER_APPS || "").split(",").map((id) => id.trim()).filter(Boolean),
+    // buyer apps that only certify us (ONDC Workbench): nobody visits, so each of their orders is treated as visited once confirmed. Never set in production.
+    certificationBuyerApps: String(env.CERTIFICATION_BUYER_APPS || "").split(",").map((id) => id.trim()).filter(Boolean),
     defaultGps: env.DEFAULT_GPS || null,
     publicSiteApiUrl: env.PUBLIC_API_URL || "https://dev.ticketsandguides.com",
     // the most days one listing is offered for in one catalogue: each day is a fulfillment of its own
