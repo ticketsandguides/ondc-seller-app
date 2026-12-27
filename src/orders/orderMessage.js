@@ -4,6 +4,7 @@ const { toPaise, toRupees } = require("./money");
 const { startOfDay, endOfDay, atClock } = require("./visitTime");
 const { fulfillmentId } = require("./fulfillmentIds");
 const { xinputFor } = require("../forms/visitorForm");
+const { categoryOf } = require("../catalog/build");
 
 const money = (value) => ({ currency: "INR", value });
 const ticketName = (line) => `${line.title} (${line.ticketType === "ADULT" ? "Adult" : "Child"})`;
@@ -11,12 +12,13 @@ const ticketName = (line) => `${line.title} (${line.ticketType === "ADULT" ? "Ad
 /** the visit to that event or experience, at the start time that was chosen when it has any */
 const fulfillmentIdOf = (lines, visitTime, visitDate) => fulfillmentId(lines[0].listingId, visitTime, visitDate);
 
-const itemsOf = (lines, visitTime, visitDate, xinput) => lines.map((line) => ({
+const itemsOf = (lines, visitTime, visitDate, xinput, view = {}) => lines.map((line) => ({
   id: line.catalogItemId,
   parent_item_id: `L${line.listingId}`,
-  descriptor: { name: ticketName(line), code: "ENTRY_PASS" },
+  descriptor: { name: ticketName(line), code: "ENTRY_PASS", ...(view.image ? { images: [{ url: view.image, size_type: "md" }] } : {}) },
   price: money(line.unitPrice),
-  quantity: { selected: { count: line.quantity - (line.cancelledQuantity || 0) } },
+  quantity: { selected: { count: line.quantity - (line.cancelledQuantity || 0) }, ...(view.image ? { minimum: { count: line.ticketType === "ADULT" ? 1 : 0 }, maximum: { count: 10 } } : {}) },
+  ...(view.categoryId ? { category_ids: [view.categoryId] } : {}),
   location_ids: [`L${line.listingId}`],
   fulfillment_ids: [fulfillmentIdOf(lines, visitTime, visitDate)],
   ...(xinput ? { xinput } : {}),
@@ -64,24 +66,27 @@ function fulfillmentOf({ id, visitDate, visitTime, state, authorization, site = 
 }
 
 /** where the visit is (name, address, picture), as buyer apps show it with the offer */
-const providerOf = (quote, imageUrl) => {
+const providerOf = (quote, imageUrl, gps) => {
   const place = quote.place;
   if (!place?.name) return { id: "TAG" };
   const image = imageUrl(place.image);
   return {
     id: "TAG",
-    locations: [{ id: `L${quote.lines[0].listingId}`, descriptor: { name: String(place.name).slice(0, 200), ...(place.address ? { short_desc: String(place.address).slice(0, 200) } : {}), ...(image ? { images: [{ url: image, size_type: "md" }] } : {}) } }],
+    descriptor: { name: "Tickets and Guides", ...(image ? { images: [{ url: image, size_type: "md" }] } : {}) },
+    locations: [{ id: `L${quote.lines[0].listingId}`, ...(gps ? { gps } : {}), descriptor: { name: String(place.name).slice(0, 200), ...(place.address ? { short_desc: String(place.address).slice(0, 200) } : {}), ...(image ? { images: [{ url: image, size_type: "md" }] } : {}) } }],
   };
 };
 
 /** select and init: an offer, not yet an order */
-function offerMessage(quote, extra = {}, site, xinput, imageUrl = () => null) {
+function offerMessage(quote, extra = {}, site, xinput, imageUrl = () => null, gps = null) {
+  const view = { categoryId: categoryOf({ kind: quote.kind }).id, image: imageUrl(quote.place?.image) };
   return {
     order: {
-      provider: providerOf(quote, imageUrl),
-      items: itemsOf(quote.lines, quote.visitTime, quote.visitDate, xinput),
+      provider: providerOf(quote, imageUrl, gps),
+      items: itemsOf(quote.lines, quote.visitTime, quote.visitDate, xinput, view),
       fulfillments: [fulfillmentOf({ id: fulfillmentIdOf(quote.lines, quote.visitTime, quote.visitDate), visitDate: quote.visitDate, visitTime: quote.visitTime, site })],
       quote: quoteOf(quote.lines, [], quote.validFor, quote.totalAmount),
+      cancellation_terms: cancellationTerms(),
       ...extra,
     },
   };
@@ -112,7 +117,7 @@ function createMessages(config) {
   const site = { url: config.supportUrl, email: config.supportEmail, phone: config.supportPhone };
   const imageUrl = (path) => (path && config.publicSiteApiUrl ? new URL(path, config.publicSiteApiUrl).href : path || null);
   return {
-    offerMessage: (quote, extra) => offerMessage(quote, extra, site, xinputFor(config.subscriberUrl), imageUrl),
+    offerMessage: (quote, extra) => offerMessage(quote, extra, site, xinputFor(config.subscriberUrl), imageUrl, config.defaultGps),
     orderMessage: (order, options = {}) => orderMessage(order, { ...options, site }),
   };
 }

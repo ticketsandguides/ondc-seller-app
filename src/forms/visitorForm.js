@@ -47,7 +47,7 @@ function readVisitor(body = {}) {
 /** how an offered item asks for the form (ONDC xinput); the page is at the seller's own address */
 const xinputFor = (baseUrl) => ({
   head: { descriptor: { name: "Visitor details" }, index: { min: 0, max: 0, cur: 0 }, headings: ["Visitor details"] },
-  form: { id: FORM_ID, mime_type: "text/html", url: `${baseUrl}${FORM_PATH}` },
+  form: { id: FORM_ID, mime_type: "text/html", url: `${baseUrl}${FORM_PATH}`, resubmit: false, multiple_submissions: false },
   required: true,
 });
 

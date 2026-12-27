@@ -41,7 +41,7 @@ function quoteFrom(selection, offer, now = new Date()) {
   return {
     quote: {
       visitDate: offer.visitDate, visitTime: offer.visitTime || null, lines,
-      ...(offer.place ? { place: offer.place } : {}),
+      ...(offer.place ? { place: offer.place } : {}), ...(offer.kind ? { kind: offer.kind } : {}),
       totalAmount: toRupees(toPaise(offer.total)),
       validUntil: new Date(now.getTime() + VALID_MINUTES * 60000),
       validFor: `PT${VALID_MINUTES}M`,

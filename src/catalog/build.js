@@ -156,4 +156,4 @@ function buildCatalog(listings, intent, config, now = new Date(), openDays = nul
   };
 }
 
-module.exports = { buildCatalog, requestedWindow, customerPrice, onSale };
+module.exports = { buildCatalog, requestedWindow, customerPrice, onSale, categoryOf };
