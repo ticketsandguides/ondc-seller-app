@@ -19,6 +19,7 @@ const itemsOf = (lines, visitTime, visitDate, xinput, view = {}) => lines.map((l
   price: money(line.unitPrice),
   quantity: { selected: { count: line.quantity - (line.cancelledQuantity || 0) }, ...(view.image ? { minimum: { count: line.ticketType === "ADULT" ? 1 : 0 }, maximum: { count: 10 } } : {}) },
   ...(view.categoryId ? { category_ids: [view.categoryId] } : {}),
+  tags: [{ descriptor: { code: "FARE_POLICY" }, list: [{ descriptor: { code: "REFUND_ELIGIBLE" }, value: "yes" }] }],
   location_ids: [`L${line.listingId}`],
   fulfillment_ids: [fulfillmentIdOf(lines, visitTime, visitDate)],
   ...(xinput ? { xinput } : {}),
