@@ -38,17 +38,20 @@ const tomorrow = (now) => istDay(new Date(now.getTime() + 86400000));
  * receipts: TAG's records of what it was paid, by settlement id. The difference between the two sides is on the last settlement that is not yet settled,
  * because the collector sends order-level figures across settlements.
  */
+/** the collector's own view of a settlement: collector_status in RSF 2.1 (older senders put it in receiver_status or status) */
+const collectorStatusOf = (s) => [s.collector_status, s.receiver_status, s.status].find((v) => STATUSES.includes(v)) || "PENDING";
+
 function answerOrder(order, incoming, receipts, now = new Date()) {
   const books = booksOf(order);
   const theirs = Array.isArray(incoming.settlements) ? incoming.settlements : [];
   const theirAmount = sum(theirs, (s) => paiseOf(s.amount)), theirCommission = sum(theirs, (s) => paiseOf(s.commission ?? s.commision));
   const amountDiff = books.receivable - theirAmount, commissionDiff = books.commission - theirCommission;
-  const carrier = [...theirs].reverse().find((s) => s.receiver_status !== "SETTLED") || theirs[theirs.length - 1];
+  const carrier = [...theirs].reverse().find((s) => collectorStatusOf(s) !== "SETTLED") || theirs[theirs.length - 1];
 
   let statusesAgree = true;
   const settlements = theirs.map((s) => {
     const receipt = receipts.get(String(s.id));
-    const theirStatus = STATUSES.includes(s.receiver_status) ? s.receiver_status : "PENDING";
+    const theirStatus = collectorStatusOf(s);
     // TAG says SETTLED only when its finance has recorded the money; anything else it has not seen is still pending
     const ourStatus = receipt ? receipt.status : theirStatus === "SETTLED" ? "PENDING" : theirStatus;
     if (ourStatus !== theirStatus) statusesAgree = false;

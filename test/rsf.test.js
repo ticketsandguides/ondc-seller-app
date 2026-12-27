@@ -51,6 +51,16 @@ test("SETTLED is agreed only when TAG has recorded the money", () => {
   assert.strictEqual(agreed.order.settlements[0].due_date, undefined, "already settled: nothing is due");
 });
 
+test("the collector's SETTLED is read from collector_status and echoed back as theirs", () => {
+  const settled = theirs({ receiver_status: undefined, collector_status: "SETTLED" });
+  const answer = answerOrder(order, settled, new Map());
+  assert.strictEqual(answer.order.settlements[0].collector_status, "SETTLED");
+  assert.strictEqual(answer.order.settlements[0].receiver_status, "PENDING", "TAG has not recorded the money yet");
+  assert.strictEqual(answer.accord, false);
+  const receipts = new Map([["S1", { status: "SETTLED", amount: 970, refNo: "UTR1" }]]);
+  assert.strictEqual(answerOrder(order, settled, receipts).accord, true);
+});
+
 function memory() {
   const receipts = new Map(), recons = [], sent = [];
   const orders = {
