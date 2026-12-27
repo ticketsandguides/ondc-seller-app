@@ -2,7 +2,10 @@ name: Deploy ONDC seller app (preprod)
 
 on:
   push:
-    branches: [ dev ]
+    branches: [dev]
+
+permissions:
+  contents: read
 
 concurrency:
   group: deploy-seller-preprod
@@ -11,40 +14,122 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
+      - name: Check JavaScript syntax
+        run: git ls-files -z '*.js' | xargs -0 -n1 node --check
+      - name: Run the tests
+        run: npm test
 
   deploy:
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: webfactory/ssh-agent@v0.9.0
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
-      - name: Deploy over SSH
+      - name: Sync, migrate and restart the preprod seller app
+        shell: bash
         env:
           HOST: ${{ secrets.SERVER_IP }}
-          USER: ${{ secrets.SERVER_USER }}
+          SSH_USER: ${{ secrets.SERVER_USER }}
+          # Public host key of the dev server (the same machine as the buyer app). Update if the host key rotates.
+          HOST_KEY: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFLcXCMcp4e55w0s5/6zK7AfUuDrucfmc1z/Y+sw1bbM'
+          APP: seller-9004
         run: |
-          # .env, node_modules and logs/ on the server are kept
-          rsync -az -e "ssh -o StrictHostKeyChecking=no" --delete \
-            --exclude '.git' --exclude '.env' --exclude 'node_modules' --exclude 'logs' \
-            ./ $USER@$HOST:~/projects/ondc-seller-app/
-          ssh -o StrictHostKeyChecking=no $USER@$HOST 'bash -s' << 'EOF'
-            set -e
-            export NVM_DIR="$HOME/.nvm"; [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
-            cd ~/projects/ondc-seller-app
-            npm ci --omit=dev
-            npm run migrate
-            pm2 describe seller-9004 > /dev/null 2>&1 && pm2 restart seller-9004 --update-env || pm2 start src/server.js --name seller-9004
+          set -euo pipefail
+          : "${HOST:?Missing SERVER_IP}" "${SSH_USER:?Missing SERVER_USER}"
+          mkdir -p ~/.ssh
+          printf '%s %s\n' "$HOST" "$HOST_KEY" > ~/.ssh/known_hosts
+          remote="$SSH_USER@$HOST"
+          export RSYNC_RSH="ssh -o BatchMode=yes -o StrictHostKeyChecking=yes"
+
+          # Find where the running app lives, and refuse to continue if it is not the seller app.
+          target=$(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$remote" "bash -s -- $APP" <<'CHECK'
+          set -eo pipefail
+          export NVM_DIR="$HOME/.nvm"
+          if [ -s "$NVM_DIR/nvm.sh" ]; then source "$NVM_DIR/nvm.sh" >/dev/null; fi
+          export PATH="$PATH:/usr/local/bin:/usr/bin"
+          dir=$(pm2 jlist | node -e '
+            let input = "";
+            process.stdin.on("data", chunk => input += chunk).on("end", () => {
+              const matches = JSON.parse(input).filter(p => p.name === process.argv[1]);
+              if (matches.length !== 1) throw Error("Expected one existing seller PM2 process");
+              const { pm_cwd, pm_exec_path } = matches[0].pm2_env;
+              if (pm_exec_path !== pm_cwd + "/src/server.js") throw Error("Expected src/server.js in PM2 working directory");
+              console.log(pm_cwd);
+            });' "$1")
+          cd "$dir"
+          test -f src/server.js && test -f package.json || exit 1
+          node -e '
+            const config = require("dotenv").parse(require("fs").readFileSync(".env"));
+            if (config.PORT !== "9004") throw Error("Expected PORT=9004 in the seller .env");'
+          printf '%s\n' "$dir"
+          CHECK
+          )
+          [[ "$target" =~ ^/([a-zA-Z0-9_-][a-zA-Z0-9_.-]*/)+[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$ ]] || exit 1
+
+          # The copy to go back to if the new code does not start. It is replaced on every deploy.
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$remote" "bash -s -- $target" <<'BACKUP'
+          set -eo pipefail
+          umask 077
+          mkdir -p "$HOME/backups"
+          tar czf "$HOME/backups/preprod-seller-before-deploy.tgz" -C "$(dirname "$1")" \
+            --exclude=node_modules --exclude=logs "$(basename "$1")"
+          BACKUP
+
+          # The server keeps its own .env (settings and keys) and logs; nothing else on the server is kept.
+          rsync -az --delete --exclude='.git' --exclude='.github' \
+            --include='/.env.example' --exclude='/.env' --exclude='/.env.*' \
+            --exclude='node_modules/' --exclude='logs/' --exclude='/keys.txt' --exclude='/env.txt' \
+            ./ "$remote:$target/"
+
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$remote" "bash -s -- $APP $target" <<'DEPLOY'
+          set -eo pipefail
+          export NVM_DIR="$HOME/.nvm"
+          if [ -s "$NVM_DIR/nvm.sh" ]; then source "$NVM_DIR/nvm.sh"; fi
+          export PATH="$PATH:/usr/local/bin:/usr/bin"
+          cd "$2"
+          mkdir -p logs
+
+          healthy() {
+            for attempt in {1..30}; do
+              if curl -fs --max-time 2 http://127.0.0.1:9004/health > /dev/null; then return 0; fi
+              sleep 2
+            done
+            return 1
+          }
+          # Put the previous code back and start it. The job still ends red, so the failure is seen.
+          # Database changes already applied stay: the migrations only add tables and columns, which the previous code ignores.
+          roll_back() {
+            echo "The new version did not start. Restoring the previous version."
+            tar xzf "$HOME/backups/preprod-seller-before-deploy.tgz" -C "$(dirname "$2")"
+            cd "$2"
+            npm ci --omit=dev || true
+            pm2 restart "$1" --update-env || true
+            if healthy; then echo "The previous version is running again."; else echo "The previous version did not answer either. Inspect PM2 logs on the server."; fi
+            exit 1
+          }
+
+          npm ci --omit=dev || roll_back "$@"
+          npm run migrate || roll_back "$@"
+          pm2 restart "$1" --update-env || roll_back "$@"
+          if healthy; then
             pm2 save
-            for i in $(seq 1 20); do curl -sf http://127.0.0.1:9004/health > /dev/null && exit 0; sleep 2; done
-            echo "Health check failed"; pm2 logs seller-9004 --lines 40 --nostream; exit 1
-          EOF
+            echo "Seller health check passed on port 9004"
+            exit 0
+          fi
+          roll_back "$@"
+          DEPLOY
