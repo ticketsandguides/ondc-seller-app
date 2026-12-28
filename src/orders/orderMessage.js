@@ -100,14 +100,19 @@ function offerMessage(quote, extra = {}, site, xinput, imageUrl = () => null, gp
   };
 }
 
-function orderMessage(order, { status, authorization, cancellations = order.cancellations, lines = order.lines, site, imageUrl = () => null, gps = null } = {}) {
+/** who cancelled and why: only the buyer cancels an entry pass, with the reason id the buyer app gave */
+const cancellationOf = (reasonId) => (reasonId ? { cancelled_by: "CONSUMER", reason: { descriptor: { code: String(reasonId) } } } : null);
+
+function orderMessage(order, { status, authorization, reasonId, cancellations = order.cancellations, lines = order.lines, site, imageUrl = () => null, gps = null } = {}) {
   const orderStatus = status || order.status;
+  const cancellation = cancellationOf(reasonId || cancellations.findLast((c) => c.reasonId)?.reasonId);
   const place = order.view?.place;
   const view = place ? { categoryId: categoryOf({ kind: order.view.kind }).id, image: imageUrl(place.image) } : {};
   return {
     order: {
       id: order.orderId,
       status: orderStatus,
+      ...(cancellation ? { cancellation } : {}),
       provider: providerOf(place, lines[0].listingId, imageUrl, gps),
       items: itemsOf(lines, order.visitTime, order.visitDate, undefined, view),
       fulfillments: [fulfillmentOf({ id: fulfillmentIdOf(lines, order.visitTime, order.visitDate), visitDate: order.visitDate, visitTime: order.visitTime, state: { CANCELLED: "CANCELLED", COMPLETED: "COMPLETED" }[orderStatus] || "CONFIRMED", authorization, site })],

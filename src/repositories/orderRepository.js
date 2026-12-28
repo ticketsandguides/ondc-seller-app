@@ -11,7 +11,7 @@ async function readOrder(db, row) {
     "SELECT catalog_item_id, tag_listing_id, listing_title, ticket_type, quantity, cancelled_quantity, unit_price FROM order_lines WHERE order_id = $1 ORDER BY order_line_id",
     [row.order_id]
   );
-  const cancellations = await db.query("SELECT refund_amount, fee_amount FROM order_cancellations WHERE order_id = $1 ORDER BY cancellation_id", [row.order_id]);
+  const cancellations = await db.query("SELECT cancellation_reason_id, refund_amount, fee_amount FROM order_cancellations WHERE order_id = $1 ORDER BY cancellation_id", [row.order_id]);
   return {
     orderId: row.order_id,
     transactionId: row.buyer_transaction_id,
@@ -30,7 +30,7 @@ async function readOrder(db, row) {
     updatedAt: row.updated_at.toISOString(),
     lines: lines.rows.map((l) => ({ catalogItemId: l.catalog_item_id, listingId: l.tag_listing_id, title: l.listing_title, ticketType: l.ticket_type,
       quantity: l.quantity, cancelledQuantity: l.cancelled_quantity, unitPrice: l.unit_price })),
-    cancellations: cancellations.rows.map((c) => ({ refundAmount: c.refund_amount, feeAmount: c.fee_amount })),
+    cancellations: cancellations.rows.map((c) => ({ reasonId: c.cancellation_reason_id, refundAmount: c.refund_amount, feeAmount: c.fee_amount })),
   };
 }
 

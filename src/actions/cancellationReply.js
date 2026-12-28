@@ -20,7 +20,7 @@ async function cancellationReply(orders, tag, { orderMessage }, context, { order
   if (!order) return unknownOrder(orderId);
   const authorization = await authorizationFor(order);
   if (plan.error) return { message: orderMessage(order, { authorization }), error: plan.error };
-  if (type === "CONFIRM_CANCEL") return { message: orderMessage(order, { authorization }) };
+  if (type === "CONFIRM_CANCEL") return { message: orderMessage(order, { authorization, reasonId }) };
 
   // what the order would look like, without changing it
   const lines = order.lines.map((line) => ({
@@ -28,7 +28,7 @@ async function cancellationReply(orders, tag, { orderMessage }, context, { order
     cancelledQuantity: line.cancelledQuantity + (plan.cancellation.lines.find((l) => l.catalogItemId === line.catalogItemId)?.quantity || 0),
   }));
   return {
-    message: orderMessage(order, { status: "SOFT_CANCEL", lines, cancellations: [...order.cancellations, { feeAmount: plan.cancellation.feeAmount }], authorization }),
+    message: orderMessage(order, { status: "SOFT_CANCEL", reasonId, lines, cancellations: [...order.cancellations, { feeAmount: plan.cancellation.feeAmount }], authorization }),
   };
 }
 
