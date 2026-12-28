@@ -23,10 +23,12 @@ function problemWith(incoming) {
 const orderIdOf = (incoming) => String((incoming.refs || []).find((r) => r.ref_type === "ORDER")?.ref_id || "");
 
 /** our own entries in the issue: who we are, and who the complaint can be escalated to */
-const respondent = (config) => ({ id: config.subscriberId, type: "COUNTERPARTY_NP", info: { person: { name: "Tickets and Guides Support" }, contact: { email: config.supportEmail, ...(config.supportPhone ? { phone: config.supportPhone } : {}) } } });
+/** how IGM names the network participant behind an actor: its subscriber id and domain */
+const orgOf = (config) => ({ name: `${config.subscriberId}::${config.domain}` });
+const respondent = (config) => ({ id: config.subscriberId, type: "COUNTERPARTY_NP", info: { org: orgOf(config), person: { name: "Tickets and Guides Support" }, contact: { email: config.supportEmail, ...(config.supportPhone ? { phone: config.supportPhone } : {}) } } });
 const grievanceOfficer = (config) => ({
   id: `${config.subscriberId}-GRO`, type: "COUNTERPARTY_NP_GRO",
-  info: { person: { name: "Grievance Officer, Tickets and Guides" }, contact: { email: config.supportEmail, ...(config.supportPhone ? { phone: config.supportPhone } : {}) } },
+  info: { org: orgOf(config), person: { name: "Grievance Officer, Tickets and Guides" }, contact: { email: config.supportEmail, ...(config.supportPhone ? { phone: config.supportPhone } : {}) } },
 });
 
 const ours = (issue, config) => ({ ...issue, actors: issue.actors.some((a) => a.id === respondent(config).id) ? issue.actors : [...issue.actors, respondent(config)] });
