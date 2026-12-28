@@ -1,10 +1,8 @@
 /** IGM /issue: a buyer app raises a complaint about an order, or adds to one it raised. We reply with on_issue carrying the whole issue. */
 const { problemWith, orderIdOf, openIssue, applyBuyerActions, toIssue } = require("../igm/issue");
 
-const failure = (incoming, code, message) => ({
-  message: { issue: { id: String(incoming?.id || "") } },
-  error: { type: "DOMAIN-ERROR", code, message },
-});
+/** IGM errors are only a code and a message; there is no issue to send back */
+const failure = (incoming, code, message) => ({ error: { code, message } });
 
 const createIssue = (config, { orders, issues }) => async ({ context, message }) => {
   const incoming = message?.issue;
