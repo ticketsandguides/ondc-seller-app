@@ -11,7 +11,8 @@ async function authorizationFor(order) {
   return {
     type: "QR",
     token: image.toString("base64"),
-    status: { CANCELLED: "VOID", COMPLETED: "CLAIMED" }[order.status] || "UNCLAIMED",
+    // ONDC allows only CLAIMED and UNCLAIMED: a cancelled order's pass is never claimed, its order status says it is void
+    status: order.status === "COMPLETED" ? "CLAIMED" : "UNCLAIMED",
     ...(order.visitDate ? { valid_from: startOfDay(order.visitDate), valid_to: endOfDay(order.visitDate) } : {}),
   };
 }

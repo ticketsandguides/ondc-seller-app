@@ -92,7 +92,7 @@ test("a purchase from select to cancellation", async () => {
   const cancelled = (await run("cancel", { order_id: confirmed.id, descriptor: { code: "CONFIRM_CANCEL" } })).message.order;
   assert.strictEqual(cancelled.status, "CANCELLED");
   assert.strictEqual(tag.bookings[0].left, 0);
-  assert.strictEqual(cancelled.fulfillments[0].stops[0].authorization.status, "VOID");
+  assert.strictEqual(cancelled.fulfillments[0].stops[0].authorization.status, "UNCLAIMED");
   assert.strictEqual((await run("cancel", { order_id: confirmed.id, descriptor: { code: "CONFIRM_CANCEL" } })).error.code, "93207");
 
   assert.strictEqual(await run("rating", { order_id: confirmed.id, ratings: [{ rating_category: "FULFILLMENT", id: "F1", value: "4" }] }), null, "a good rating gets no on_rating");
