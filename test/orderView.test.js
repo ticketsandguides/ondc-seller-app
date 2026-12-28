@@ -16,10 +16,12 @@ test("an order describes the visit as its offer did: the place, its picture, the
   assert.strictEqual(sent.provider.locations[0].id, "L7");
   assert.strictEqual(sent.provider.locations[0].gps, "26.1,91.7");
   assert.strictEqual(sent.provider.locations[0].descriptor.short_desc, "Guwahati");
+  const [parent, ticket] = sent.items;
+  assert.deepStrictEqual([parent.id, parent.descriptor.code, parent.descriptor.name], ["L7", "ABSTRACT", ticket.descriptor.name.split(" (")[0]]);
   assert.deepStrictEqual(sent.items[0].category_ids, ["C2"]);
   assert.strictEqual(sent.items[0].descriptor.images[0].url, "https://site.example/uploads/a.jpg");
-  assert.deepStrictEqual(sent.items[0].quantity.minimum, { count: 1 });
-  assert.deepStrictEqual(sent.items[0].quantity.maximum, { count: 10 });
+  assert.deepStrictEqual(ticket.quantity.minimum, { count: 1 });
+  assert.deepStrictEqual(ticket.quantity.maximum, { count: 10 });
 });
 
 test("an order placed before the place was kept is still answered, with the provider alone", () => {

@@ -108,7 +108,9 @@ test("the visitor-details form is offered, and the details it collects are who t
   const order = { provider: { id: "TAG" }, items };
 
   const offered = (await run("select", { order })).message.order.items;
-  assert.ok(offered.every((item) => item.xinput.form.url === "https://seller.example.com/forms/visitor-details" && item.xinput.form.id === "tag-visitor-details" && item.xinput.required));
+  const [parent, ...tickets] = offered;
+  assert.deepStrictEqual([parent.id, parent.descriptor.code, parent.xinput], ["L7", "ABSTRACT", undefined], "the experience itself comes first, without a form");
+  assert.ok(tickets.every((item) => item.parent_item_id === parent.id && item.xinput.form.url === "https://seller.example.com/forms/visitor-details" && item.xinput.form.id === "tag-visitor-details" && item.xinput.required));
 
   const reply = (await run("select", { order })).message.order;
   assert.deepStrictEqual(reply.provider.locations[0].descriptor.name, "Kaziranga Park", "the buyer app is told where the visit is");

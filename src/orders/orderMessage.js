@@ -20,7 +20,16 @@ const farePolicyOf = (line) => ({
     : [{ descriptor: { code: "MIN_AGE" }, value: "1" }, { descriptor: { code: "MAX_AGE" }, value: "17" }],
 });
 
-const itemsOf = (lines, visitTime, visitDate, xinput, view = {}) => lines.map((line) => ({
+/** the experience itself: the abstract parent its ticket items hang from, as the catalogue lists it */
+const parentItemOf = (lines, visitTime, visitDate, view) => ({
+  id: `L${lines[0].listingId}`,
+  descriptor: { name: lines[0].title, code: "ABSTRACT", ...(view.image ? { images: [{ url: view.image, size_type: "md" }] } : {}) },
+  location_ids: [`L${lines[0].listingId}`],
+  ...(view.categoryId ? { category_ids: [view.categoryId] } : {}),
+  fulfillment_ids: [fulfillmentIdOf(lines, visitTime, visitDate)],
+});
+
+const itemsOf = (lines, visitTime, visitDate, xinput, view = {}) => [parentItemOf(lines, visitTime, visitDate, view), ...lines.map((line) => ({
   id: line.catalogItemId,
   parent_item_id: `L${line.listingId}`,
   descriptor: { name: ticketName(line), code: "ENTRY_PASS", ...(view.image ? { images: [{ url: view.image, size_type: "md" }] } : {}) },
@@ -31,7 +40,7 @@ const itemsOf = (lines, visitTime, visitDate, xinput, view = {}) => lines.map((l
   location_ids: [`L${line.listingId}`],
   fulfillment_ids: [fulfillmentIdOf(lines, visitTime, visitDate)],
   ...(xinput ? { xinput } : {}),
-}));
+}))];
 
 /** TAX is what was charged above the ticket prices (GST), for the tickets still held. Cancelled tickets show as a refund of their value, plus the charge kept. */
 function quoteOf(lines, cancellations = [], ttl, total) {
