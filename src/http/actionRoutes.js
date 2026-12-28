@@ -46,15 +46,17 @@ function actionRoutes(config, { actions, lookup, send, messages }) {
     router.post(`/${action}`, signed, async (req, res) => {
       const context = req.body.context || {};
       const problem = contextProblem(context, action, config);
-      if (problem) return res.status(400).json(nack("30000", problem));
-      if (!handler) return res.json(nack("31001", `${action} is not implemented yet`, "CORE-ERROR"));
+      const observe = (answer) => config.observer?.record(action, req.body, answer);
+      if (problem) { const answer = nack("30000", problem); observe(answer); return res.status(400).json(answer); }
+      if (!handler) { const answer = nack("31001", `${action} is not implemented yet`, "CORE-ERROR"); observe(answer); return res.json(answer); }
       try {
         // a request already received is acknowledged again and not processed twice
-        if (!(await messages.recordIncoming(context, req.body))) return res.json(ack());
+        if (!(await messages.recordIncoming(context, req.body))) return res.json(ack()); // a repeat: already shared once
       } catch (error) {
         console.error(`Could not record ${action}:`, error.message);
         return res.status(503).json(nack("31001", "Try again shortly", "CORE-ERROR"));
       }
+      observe(ack());
       res.json(ack());
       reply(context, action, handler, req.body).catch((error) => console.error(`on_${action} failed (transaction ${context.transaction_id}):`, error.message));
     });

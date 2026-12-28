@@ -56,6 +56,10 @@ async function post(config, url, context, payload, fetchImpl) {
     redirect: "error",
     signal: AbortSignal.timeout(15000),
   });
+  if (config.observer) {
+    const answer = await response.clone().json().catch(() => null);
+    config.observer.record(context.action, sent, answer?.message ? answer : { status: response.status });
+  }
   if (!response.ok) throw Object.assign(new Error(`buyer app answered ${response.status}`), { sent });
   return sent;
 }

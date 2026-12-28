@@ -21,6 +21,9 @@ if (absent.length) {
 }
 
 const config = load();
+const { createObserver } = require("./observability/observer");
+config.observer = createObserver(config);
+if (config.observer.enabled) console.log(`Network observability on: logs go to ${new URL(config.observabilityUrl).host}`);
 const pool = createPool();
 pool.on("error", (error) => console.error("Database connection lost:", error.message));
 const messages = createMessageRepository(pool);

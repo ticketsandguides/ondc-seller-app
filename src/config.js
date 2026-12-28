@@ -36,6 +36,10 @@ function load(env = process.env) {
     // the most days one listing is offered for in one catalogue: each day is a fulfillment of its own
     maxFulfillmentDays: Number(env.MAX_FULFILLMENT_DAYS) || 14,
     catalogPageSize: Number(env.CATALOG_PAGE_SIZE) || 50, // listings in one page of an on_search; a longer catalogue is sent in pages
+    // ONDC network observability: logs of every call, shared with ONDC. Off unless switched on and given a token (preprod and production tokens differ).
+    observabilityEnabled: String(env.NO_ENABLED).toLowerCase() === "true",
+    observabilityUrl: env.NO_URL || "https://analytics-api-pre-prod.aws.ondc.org/v1/api/push-txn-logs",
+    observabilityToken: env.NO_TOKEN || "",
     termsUrl: env.TERMS_URL || "https://ticketsandguides.com/terms",
   };
 }
