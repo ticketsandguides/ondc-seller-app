@@ -15,6 +15,6 @@ const ERRORS = {
   rating: { code: "31002", message: "A rating must be a number from 1 to 5" },
 };
 
-const refuse = (kind) => ({ error: { type: "DOMAIN-ERROR", ...ERRORS[kind] } });
+const refuse = (kind) => ({ error: { ...ERRORS[kind] } });
 
 module.exports = { ERRORS, refuse };
