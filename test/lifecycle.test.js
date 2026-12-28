@@ -135,8 +135,9 @@ test("when buyer apps are listed, others cannot book", async () => {
   assert.strictEqual(tag.bookings.length, 0);
 });
 
-test("a certification buyer app's order is confirmed as booked and found completed by its next status call", async () => {
-  const actions = createActions({ supportEmail: "help@example.com", supportUrl: "https://example.com", approvedBuyerApps: [], certificationBuyerApps: [context.bap_id] }, repositories(), { tag: tagFake() });
+test("a certification buyer app's order is confirmed as booked and found completed by a status call on the day booked", async () => {
+  const repos = repositories();
+  const actions = createActions({ supportEmail: "help@example.com", supportUrl: "https://example.com", approvedBuyerApps: [], certificationBuyerApps: [context.bap_id] }, repos, { tag: tagFake() });
   const run = (action, message) => actions[action]({ context, message });
   const order = { provider: { id: "TAG" }, items };
   await run("select", { order });
@@ -144,6 +145,8 @@ test("a certification buyer app's order is confirmed as booked and found complet
   const paid = { ...order, billing, payments: [{ status: "PAID", collected_by: "BAP", params: { transaction_id: "pay-1", amount: "2350.00" } }] };
   const confirmed = (await run("confirm", { order: paid })).message.order;
   assert.strictEqual(confirmed.status, "ACTIVE");
+  assert.strictEqual((await run("status", { order_id: confirmed.id })).message.order.status, "ACTIVE", "the day booked has not come");
+  (await repos.orders.findByTransaction()).visitDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
   const status = (await run("status", { order_id: confirmed.id })).message.order;
   assert.strictEqual(status.status, "COMPLETED");
   assert.strictEqual(status.fulfillments[0].state.descriptor.code, "COMPLETED");
