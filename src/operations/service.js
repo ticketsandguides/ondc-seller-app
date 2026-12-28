@@ -122,7 +122,8 @@ function createOperations(config, { issues, orders, settlements, messages, send,
     },
 
     /** TAG cancels a whole order itself (a closed venue, say): refunded in full, and the buyer app is told with an unsolicited on_cancel */
-    async cancelOrder(orderId, reasonId = "008") {
+    async cancelOrder(orderId, reasonId) {
+      if (!/^\d{3}$/.test(String(reasonId || ""))) return { status: 400, error: "reasonId is required: the ONDC cancellation reason id, such as 011" };
       const found = await orders.findAnywhere(orderId);
       if (!found) return { status: 404, error: "No such order" };
       let plan;
