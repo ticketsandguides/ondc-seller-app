@@ -148,6 +148,7 @@ function createMessages(config) {
   const imageUrl = (path) => (path && config.publicSiteApiUrl ? new URL(path, config.publicSiteApiUrl).href : path || null);
   return {
     offerMessage: (quote, extra) => offerMessage(quote, extra, site, xinputFor(config.subscriberUrl), imageUrl, config.defaultGps),
+    orderForm: xinputFor(config.subscriberUrl),
     orderMessage: (order, options = {}) => orderMessage(order, { ...options, site, imageUrl, gps: config.defaultGps }),
   };
 }
