@@ -154,3 +154,16 @@ test("a certification buyer app's order is confirmed as booked and found complet
   assert.strictEqual(status.fulfillments[0].state.descriptor.code, "COMPLETED");
   assert.strictEqual(status.fulfillments[0].stops.find((x) => x.authorization).authorization.status, "CLAIMED");
 });
+
+test("a certification buyer app searching for a category TAG does not list is answered with what TAG offers", async () => {
+  const { createSearch } = require("../src/actions/search");
+  const listing = { id: 7, title: "Festival", price: 100, kind: "experiences", fulfillmentsOffered: [] };
+  const fetchListings = async () => [listing];
+  const tag = { openDays: async () => ({ 7: ["2999-01-01"] }) };
+  const intent = { category: { descriptor: { code: "CULTURE_HERITAGE" } }, fulfillment: { stops: [{ type: "START", time: { range: { start: "2999-01-01T00:00:00.000Z", end: "2999-01-01T23:00:00.000Z" } } }] } };
+  const base = { publicSiteApiUrl: "https://api.example.com", termsUrl: "https://example.com/terms", maxFulfillmentDays: 14 };
+  const message = { intent };
+  assert.strictEqual(await createSearch({ ...base, certificationBuyerApps: [] }, tag, fetchListings)({ context: { bap_id: "workbench.ondc.tech" }, message }), null);
+  const answer = await createSearch({ ...base, certificationBuyerApps: ["workbench.ondc.tech"] }, tag, fetchListings)({ context: { bap_id: "workbench.ondc.tech" }, message });
+  assert.deepStrictEqual(answer.message.catalog.providers[0].items.map((i) => i.id), ["L7", "L7-adult"]);
+});
