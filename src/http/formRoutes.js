@@ -12,7 +12,7 @@ function formRoutes(config, forms) {
   const body = multer({ storage: multer.memoryStorage(), limits: { files: 0, fields: 20, fieldSize: 2000 } }).none();
   const limit = rateLimit({ windowMs: 60000, limit: config.formSubmissionsPerMinute || 30, standardHeaders: "draft-8", legacyHeaders: false, message: { error: "Too many attempts. Try again shortly." } });
 
-  router.get(FORM_PATH, (req, res) => res.type("html").send(formHtml()));
+  router.get(FORM_PATH, (req, res) => res.type("html").send(formHtml(`${config.subscriberUrl || ""}${FORM_PATH}`)));
 
   router.post(FORM_PATH, limit, express.urlencoded({ extended: false, limit: "20kb" }), (req, res, next) => (req.is("multipart/form-data") ? body(req, res, next) : next()), async (req, res) => {
     const { visitor, errors } = readVisitor(req.body);
