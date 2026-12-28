@@ -214,3 +214,23 @@ test("TAG cancelling a whole order refunds it in full, releases the tickets and 
   assert.deepStrictEqual([order.status, order.cancellation.cancelled_by, order.cancellation.reason.descriptor.code], ["CANCELLED", "PROVIDER", "011"]);
   assert.strictEqual((await operations.cancelOrder(booked.orderId, "011")).status, 400, "a cancelled order cannot be cancelled again");
 });
+
+test("a buyer app that registered for incremental pulls is sent the catalogue as it is now, one page of it", async () => {
+  const m = memory();
+  const tags = (register) => [{ descriptor: { code: "INCREMENTAL_PULL" }, list: [{ descriptor: { code: "REGISTER" }, value: register }] }];
+  const stored = { context: { ...context, domain: "ONDC:TRV14", version: "2.0.0", location: { city: { code: "std:080" } } }, message: { intent: { tags: tags("true") } } };
+  m.messages.findIncoming = async (id) => (id === context.transaction_id ? stored : null);
+  const search = async () => [{ message: { page: 0 } }, { message: { page: 1 } }, { message: { page: 2 } }];
+  const operations = createOperations(config, { ...m, settlements: {}, sendRequest: async () => {}, search });
+
+  assert.strictEqual((await operations.pushCatalog("NOPE")).status, 404);
+  assert.strictEqual((await operations.pushCatalog(context.transaction_id, 3)).status, 400);
+  assert.strictEqual((await operations.pushCatalog(context.transaction_id)).sent, true);
+  assert.strictEqual((await operations.pushCatalog(context.transaction_id, 1)).sent, true);
+  const told = m.sent.filter((s) => s.unsolicited);
+  assert.deepStrictEqual(told.map((s) => [s.action, s.payload.message.page]), [["search", 2], ["search", 1]]);
+  assert.notStrictEqual(told[0].context.message_id, context.message_id);
+
+  stored.message.intent.tags = tags("false");
+  assert.strictEqual((await operations.pushCatalog(context.transaction_id)).status, 400, "no registration, no push");
+});

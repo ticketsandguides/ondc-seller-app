@@ -28,8 +28,9 @@ const repositories = {
   quotes: createQuoteRepository(pool), orders: createOrderRepository(pool), issues: createIssueRepository(pool), settlements: createSettlementRepository(pool), forms: createFormRepository(pool),
 };
 const tag = createTagClient(config);
-const operations = createOperations(config, { ...repositories, messages, send: sendCallback, sendRequest, tag, orderMessage: createMessages(config).orderMessage });
-const app = createApp(config, { actions: createActions(config, repositories, { tag }), messages, operations, forms: repositories.forms });
+const actions = createActions(config, repositories, { tag });
+const operations = createOperations(config, { ...repositories, messages, send: sendCallback, sendRequest, tag, orderMessage: createMessages(config).orderMessage, search: actions.search });
+const app = createApp(config, { actions, messages, operations, forms: repositories.forms });
 
 // stored messages carry buyers' details: they are deleted when their retention period ends
 const purge = () => messages.purgeOlderThan(config.messageRetentionDays)

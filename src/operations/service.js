@@ -13,7 +13,7 @@ const { authorizationFor } = require("../orders/entryTicket");
 
 const SETTLEMENT_DOMAIN = "ONDC:NTS10";
 
-function createOperations(config, { issues, orders, settlements, messages, send, sendRequest, tag, orderMessage }) {
+function createOperations(config, { issues, orders, settlements, messages, send, sendRequest, tag, orderMessage, search }) {
   /** a message of ours inside a conversation the buyer app started: a new message id, the buyer app's own address */
   const contextOf = (buyerApp, transactionId, domain, version, ttl) => ({
     domain, location: { country: { code: config.country }, city: { code: buyerApp.city || "*" } },
@@ -127,6 +127,31 @@ function createOperations(config, { issues, orders, settlements, messages, send,
         return { status: 200, sent: true };
       } catch (error) {
         await messages.recordOutgoing(context, "on_status", error.sent || payload, error.message);
+        return { status: 200, sent: false, sendError: error.message };
+      }
+    },
+
+    /**
+     * A buyer app that registered for incremental pulls (the INCREMENTAL_PULL tag of its search) is sent an unsolicited on_search with the
+     * catalogue as it is now: one page of it, the last unless `page` (1, 2, ...) says which. It carries the pagination id the first answer had.
+     */
+    async pushCatalog(transactionId, page) {
+      const found = await messages.findIncoming(transactionId, "search");
+      if (!found) return { status: 404, error: "No such search" };
+      const registered = (found.message?.intent?.tags || []).some((t) => t.descriptor?.code === "INCREMENTAL_PULL" && t.list?.some((e) => e.descriptor?.code === "REGISTER" && String(e.value) === "true"));
+      if (!registered) return { status: 400, error: "The buyer app did not register for incremental pulls with this search" };
+      const answer = await search(found);
+      if (!answer) return { status: 404, error: "Nothing is on offer for that search now" };
+      const pages = Array.isArray(answer) ? answer.slice(1) : [answer];
+      const chosen = page ? pages[Number(page) - 1] : pages[pages.length - 1];
+      if (!chosen) return { status: 400, error: `The catalogue has ${pages.length} page(s)` };
+      const context = contextOf({ id: found.context.bap_id, uri: found.context.bap_uri, city: found.context.location?.city?.code }, transactionId, found.context.domain, found.context.version, "PT30S");
+      try {
+        const sent = await send(config, context, "search", chosen);
+        await messages.recordOutgoing(context, "on_search", sent || chosen);
+        return { status: 200, sent: true };
+      } catch (error) {
+        await messages.recordOutgoing(context, "on_search", error.sent || chosen, error.message);
         return { status: 200, sent: false, sendError: error.message };
       }
     },

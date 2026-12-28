@@ -10,7 +10,7 @@ const createSearch = (config, tag, fetchListingsImpl = fetchListings) => async (
   // a certification buyer app (ONDC's Workbench) searches for a category TAG does not list: it is answered with everything TAG offers
   const { category, ...anyCategory } = message?.intent || {};
   const intent = config.certificationBuyerApps?.includes(context?.bap_id) ? anyCategory : message?.intent;
-  const pages = buildCatalogPages(listings.filter((listing) => openDays[listing.id]), intent, config, new Date(), openDays);
+  const pages = buildCatalogPages(listings.filter((listing) => openDays[listing.id]), intent, config, new Date(), openDays, context?.transaction_id);
   if (!pages) return null;
   return pages.length === 1 ? { message: { catalog: pages[0] } } : pages.map((catalog) => ({ message: { catalog } }));
 };

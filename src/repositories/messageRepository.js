@@ -22,6 +22,12 @@ const createMessageRepository = (pool) => ({
     );
   },
 
+  /** the request a buyer app sent in a conversation: its context and message */
+  async findIncoming(transactionId, action) {
+    const row = (await pool.query("SELECT payload FROM network_messages WHERE transaction_id = $1 AND action = $2 AND direction = 'INCOMING' ORDER BY recorded_at DESC LIMIT 1", [transactionId, action])).rows[0];
+    return row ? (typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload) : null;
+  },
+
   async purgeOlderThan(days) {
     return (await pool.query("DELETE FROM network_messages WHERE recorded_at < now() - make_interval(days => $1)", [days])).rowCount;
   },
