@@ -26,6 +26,7 @@ function operationsRoutes(config, operations) {
   router.post("/staff/issues/:id/request-info", wrap(async (req, res) => answer(res)(await operations.askForInformation(req.params.id, req.body?.items))));
   router.post("/staff/issues/:id/propose-resolutions", wrap(async (req, res) => answer(res)(await operations.proposeResolutions(req.params.id, req.body?.options))));
   router.post("/staff/issues/:id/resolve", wrap(async (req, res) => answer(res)(await operations.resolveIssue(req.params.id))));
+  router.post("/staff/orders/:id/cancel", wrap(async (req, res) => answer(res)(await operations.cancelOrder(req.params.id, req.body?.reasonId))));
   router.post("/staff/orders/:id/raise-issue", wrap(async (req, res) => answer(res)(await operations.raiseIssue(req.params.id, req.body))));
   for (const step of ["provide-info", "accept-resolution", "reject-resolution", "escalate", "close"]) {
     router.post(`/staff/issues/:id/${step}`, wrap(async (req, res) => answer(res)(await operations.continueIssue(req.params.id, step, req.body || {}))));

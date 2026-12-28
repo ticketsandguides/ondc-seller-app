@@ -27,7 +27,17 @@ function planCancellation(order, keep, now = new Date()) {
   return { cancellation: { lines, refundAmount: toRupees(refund), feeAmount: toRupees(paid - refund), cancelsOrder: left === 0, ticketsLeft: left } };
 }
 
+/** TAG cancels the whole order itself (a closed venue, say): every remaining ticket, refunded in full with no charge */
+function planProviderCancellation(order) {
+  const lines = order.lines.filter((l) => l.quantity > l.cancelledQuantity).map((l) => ({ catalogItemId: l.catalogItemId, quantity: l.quantity - l.cancelledQuantity, valuePaise: toPaise(l.unitPrice) * (l.quantity - l.cancelledQuantity) }));
+  if (order.status !== "ACTIVE" || !lines.length) return refuse("cancellationNotAllowed");
+  const sold = order.lines.reduce((sum, l) => sum + toPaise(l.unitPrice) * l.quantity, 0);
+  const value = lines.reduce((sum, l) => sum + l.valuePaise, 0);
+  const paid = order.paidAmount === undefined ? value : Math.round((toPaise(order.paidAmount) * value) / sold);
+  return { cancellation: { lines, refundAmount: toRupees(paid), feeAmount: 0, cancelsOrder: true, ticketsLeft: 0, cancelledBy: "PROVIDER" } };
+}
+
 /** every remaining ticket */
 const keepNone = (order) => new Map(order.lines.filter((l) => l.quantity > l.cancelledQuantity).map((l) => [l.catalogItemId, 0]));
 
-module.exports = { planCancellation, keepNone };
+module.exports = { planCancellation, planProviderCancellation, keepNone };

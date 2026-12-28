@@ -184,3 +184,29 @@ test("a complaint TAG raises: opened, information given, resolution accepted or 
   assert.deepStrictEqual([issue.status, issue.actions.at(-1).code], ["CLOSED", "CLOSED"]);
   assert.ok(seller.escalate(issue).error, "a closed complaint cannot change");
 });
+
+test("TAG cancelling a whole order refunds it in full, releases the tickets and tells the buyer app", async () => {
+  const booked = { orderId: "TAG-ORDER-9", status: "ACTIVE", paidAmount: 2350, buyerApp, transactionId: context.transaction_id, entryCode: "C", visitDate: "2026-12-30", cancellations: [],
+    lines: [{ catalogItemId: "L1-adult", listingId: 1, title: "Fort", ticketType: "adult", quantity: 2, cancelledQuantity: 0, unitPrice: 1000 }, { catalogItemId: "L1-child", listingId: 1, title: "Fort", ticketType: "child", quantity: 1, cancelledQuantity: 0, unitPrice: 300 }],
+    billing: { name: "A" }, paymentReference: "P", createdAt: "2026-12-26T10:00:00.000Z", updatedAt: "2026-12-26T10:00:00.000Z" };
+  const { orderMessage } = require("../src/orders/orderMessage");
+  const m = memory(), released = [];
+  m.orders.findAnywhere = async (id) => (id === booked.orderId ? booked : null);
+  m.orders.changeOrder = async (c, id, reason, decide) => {
+    const plan = (await decide(booked))?.cancellation;
+    if (plan) { booked.status = "CANCELLED"; booked.cancellations.push({ reasonId: reason, cancelledBy: plan.cancelledBy, refundAmount: plan.refundAmount, feeAmount: plan.feeAmount }); booked.lines.forEach((l) => { l.cancelledQuantity = l.quantity; }); }
+    return { order: booked };
+  };
+  const tag = { reduce: async (id, left) => { released.push([id, left]); return { ok: true }; } };
+  const operations = createOperations(config, { ...m, settlements: {}, sendRequest: async () => {}, tag, orderMessage: (o, opts) => orderMessage(o, opts) });
+  assert.strictEqual((await operations.cancelOrder("NOPE")).status, 404);
+  const done = await operations.cancelOrder(booked.orderId);
+  assert.strictEqual(done.status, 200);
+  assert.strictEqual(Number(done.refundAmount), 2350, "all of what was paid");
+  assert.deepStrictEqual(released, [[booked.orderId, 0]]);
+  const told = m.sent.find((s) => s.unsolicited);
+  assert.strictEqual(told.action, "cancel");
+  const order = told.payload.message.order;
+  assert.deepStrictEqual([order.status, order.cancellation.cancelled_by, order.cancellation.reason.descriptor.code], ["CANCELLED", "PROVIDER", "008"]);
+  assert.strictEqual((await operations.cancelOrder(booked.orderId)).status, 400, "a cancelled order cannot be cancelled again");
+});

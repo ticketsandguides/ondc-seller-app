@@ -101,11 +101,12 @@ function offerMessage(quote, extra = {}, site, xinput, imageUrl = () => null, gp
 }
 
 /** who cancelled and why: only the buyer cancels an entry pass, with the reason id the buyer app gave */
-const cancellationOf = (reasonId) => (reasonId ? { cancelled_by: "CONSUMER", reason: { descriptor: { code: String(reasonId) } } } : null);
+const cancellationOf = (reasonId, cancelledBy = "CONSUMER") => (reasonId ? { cancelled_by: cancelledBy, reason: { descriptor: { code: String(reasonId) } } } : null);
 
-function orderMessage(order, { status, authorization, reasonId, cancellations = order.cancellations, lines = order.lines, site, imageUrl = () => null, gps = null } = {}) {
+function orderMessage(order, { status, authorization, reasonId, cancelledBy, cancellations = order.cancellations, lines = order.lines, site, imageUrl = () => null, gps = null } = {}) {
   const orderStatus = status || order.status;
-  const cancellation = cancellationOf(reasonId || cancellations.findLast((c) => c.reasonId)?.reasonId);
+  const last = cancellations.findLast((c) => c.reasonId);
+  const cancellation = reasonId ? cancellationOf(reasonId, cancelledBy) : cancellationOf(last?.reasonId, last?.cancelledBy);
   const place = order.view?.place;
   const view = place ? { categoryId: categoryOf({ kind: order.view.kind }).id, image: imageUrl(place.image) } : {};
   return {

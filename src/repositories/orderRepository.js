@@ -11,7 +11,7 @@ async function readOrder(db, row) {
     "SELECT catalog_item_id, tag_listing_id, listing_title, ticket_type, quantity, cancelled_quantity, unit_price FROM order_lines WHERE order_id = $1 ORDER BY order_line_id",
     [row.order_id]
   );
-  const cancellations = await db.query("SELECT cancellation_reason_id, refund_amount, fee_amount FROM order_cancellations WHERE order_id = $1 ORDER BY cancellation_id", [row.order_id]);
+  const cancellations = await db.query("SELECT cancellation_reason_id, cancelled_by, refund_amount, fee_amount FROM order_cancellations WHERE order_id = $1 ORDER BY cancellation_id", [row.order_id]);
   return {
     orderId: row.order_id,
     transactionId: row.buyer_transaction_id,
@@ -30,7 +30,7 @@ async function readOrder(db, row) {
     updatedAt: row.updated_at.toISOString(),
     lines: lines.rows.map((l) => ({ catalogItemId: l.catalog_item_id, listingId: l.tag_listing_id, title: l.listing_title, ticketType: l.ticket_type,
       quantity: l.quantity, cancelledQuantity: l.cancelled_quantity, unitPrice: l.unit_price })),
-    cancellations: cancellations.rows.map((c) => ({ reasonId: c.cancellation_reason_id, refundAmount: c.refund_amount, feeAmount: c.fee_amount })),
+    cancellations: cancellations.rows.map((c) => ({ reasonId: c.cancellation_reason_id, cancelledBy: c.cancelled_by, refundAmount: c.refund_amount, feeAmount: c.fee_amount })),
   };
 }
 
@@ -106,8 +106,8 @@ function createOrderRepository(pool) {
         for (const line of plan.lines) {
           await client.query("UPDATE order_lines SET cancelled_quantity = cancelled_quantity + $3 WHERE order_id = $1 AND catalog_item_id = $2", [order.orderId, line.catalogItemId, line.quantity]);
         }
-        await client.query("INSERT INTO order_cancellations (order_id, cancellation_reason_id, refund_amount, fee_amount) VALUES ($1, $2, $3, $4)",
-          [order.orderId, reasonId || null, plan.refundAmount, plan.feeAmount]);
+        await client.query("INSERT INTO order_cancellations (order_id, cancellation_reason_id, refund_amount, fee_amount, cancelled_by) VALUES ($1, $2, $3, $4, $5)",
+          [order.orderId, reasonId || null, plan.refundAmount, plan.feeAmount, plan.cancelledBy || "CONSUMER"]);
         await client.query("UPDATE orders SET order_status = $2, updated_at = now() WHERE order_id = $1", [order.orderId, plan.cancelsOrder ? "CANCELLED" : "ACTIVE"]);
         return { order: await readOrder(client, await find()) };
       });

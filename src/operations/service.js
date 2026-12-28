@@ -8,10 +8,12 @@ const { requestInfo, proposeResolutions, resolve, toIssue } = require("../igm/is
 const sellerIssue = require("../igm/sellerIssue");
 const { orderForRecon, STATUSES } = require("../rsf/reconciliation");
 const { toPaise, toRupees } = require("../orders/money");
+const { planProviderCancellation } = require("../orders/cancellation");
+const { authorizationFor } = require("../orders/entryTicket");
 
 const SETTLEMENT_DOMAIN = "ONDC:NTS10";
 
-function createOperations(config, { issues, orders, settlements, messages, send, sendRequest }) {
+function createOperations(config, { issues, orders, settlements, messages, send, sendRequest, tag, orderMessage }) {
   /** a message of ours inside a conversation the buyer app started: a new message id, the buyer app's own address */
   const contextOf = (buyerApp, transactionId, domain, version, ttl) => ({
     domain, location: { country: { code: config.country }, city: { code: buyerApp.city || "*" } },
@@ -117,6 +119,31 @@ function createOperations(config, { issues, orders, settlements, messages, send,
       if (order.status === "COMPLETED") return { status: 200 };
       if (!(await orders.markCompleted(order.orderId))) return { status: 400, error: `An order that is ${order.status} cannot be claimed` };
       return { status: 200 };
+    },
+
+    /** TAG cancels a whole order itself (a closed venue, say): refunded in full, and the buyer app is told with an unsolicited on_cancel */
+    async cancelOrder(orderId, reasonId = "008") {
+      const found = await orders.findAnywhere(orderId);
+      if (!found) return { status: 404, error: "No such order" };
+      let plan;
+      const { order } = await orders.changeOrder({ bap_id: found.buyerApp.id }, found.orderId, reasonId, async (current) => {
+        plan = planProviderCancellation(current);
+        if (plan.error) return null;
+        // TAG's booking is released while the order is locked: the order changes only if the booking did
+        if (!(await tag.reduce(current.orderId, 0)).ok) { plan = { error: { message: "TAG could not release the tickets" } }; return null; }
+        return plan;
+      });
+      if (plan.error) return { status: 400, error: plan.error.message };
+      const context = contextOf(order.buyerApp, order.transactionId, config.domain, "2.0.0", "PT30S");
+      const payload = { message: orderMessage(order, { authorization: await authorizationFor(order), reasonId, cancelledBy: "PROVIDER" }) };
+      try {
+        const sent = await send(config, context, "cancel", payload);
+        await messages.recordOutgoing(context, "on_cancel", sent || payload);
+        return { status: 200, refundAmount: plan.cancellation.refundAmount, sent: true };
+      } catch (error) {
+        await messages.recordOutgoing(context, "on_cancel", error.sent || payload, error.message);
+        return { status: 200, refundAmount: plan.cancellation.refundAmount, sent: false, sendError: error.message };
+      }
     },
 
     reconciliations: (orderId) => settlements.reconciliationsForOrder(orderId),

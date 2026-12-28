@@ -10,6 +10,7 @@ const { createFormRepository } = require("./repositories/formRepository");
 const { createOperations } = require("./operations/service");
 const { sendCallback, sendRequest } = require("./ondc/protocol");
 const { createActions } = require("./actions");
+const { createMessages } = require("./orders/orderMessage");
 const { createTagClient } = require("./tag/client");
 const { createApp } = require("./http/app");
 
@@ -26,8 +27,9 @@ const messages = createMessageRepository(pool);
 const repositories = {
   quotes: createQuoteRepository(pool), orders: createOrderRepository(pool), issues: createIssueRepository(pool), settlements: createSettlementRepository(pool), forms: createFormRepository(pool),
 };
-const operations = createOperations(config, { ...repositories, messages, send: sendCallback, sendRequest });
-const app = createApp(config, { actions: createActions(config, repositories, { tag: createTagClient(config) }), messages, operations, forms: repositories.forms });
+const tag = createTagClient(config);
+const operations = createOperations(config, { ...repositories, messages, send: sendCallback, sendRequest, tag, orderMessage: createMessages(config).orderMessage });
+const app = createApp(config, { actions: createActions(config, repositories, { tag }), messages, operations, forms: repositories.forms });
 
 // stored messages carry buyers' details: they are deleted when their retention period ends
 const purge = () => messages.purgeOlderThan(config.messageRetentionDays)
