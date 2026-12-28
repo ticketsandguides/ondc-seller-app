@@ -108,7 +108,7 @@ function proposeResolutions(issue, options, config, maxRefund, now = new Date())
       refundAmount: o.code === "REFUND" ? Number(o.refundAmount) : null, at: stamp })),
   ];
   const next = addAction({ ...issue, resolutions: [...issue.resolutions.filter((r) => r.id !== PARENT_RESOLUTION), ...resolutions] }, config, "RESOLUTION_PROPOSED",
-    { refId: PARENT_RESOLUTION, refType: "RESOLUTIONS" }, now);
+    { refId: PARENT_RESOLUTION, refType: "RESOLUTIONS", shortDesc: "Resolution options have been offered" }, now);
   return { issue: { ...next, status: "PROCESSING" } };
 }
 
@@ -126,7 +126,7 @@ function resolve(issue, config, now = new Date()) {
   if (!open(issue)) return { error: "This issue is already closed." };
   const resolution = acceptedResolution(issue);
   if (!resolution) return { error: "The buyer has not accepted a resolution yet." };
-  const next = addAction(issue, config, "RESOLVED", { refId: resolution.id, refType: "RESOLUTIONS", name: resolution.code }, now);
+  const next = addAction(issue, config, "RESOLVED", { refId: resolution.id, refType: "RESOLUTIONS", name: resolution.code, shortDesc: "The complaint has been resolved" }, now);
   return { issue: { ...next, status: "RESOLVED" }, resolution };
 }
 
