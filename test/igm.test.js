@@ -121,7 +121,7 @@ test("a claimed entry ticket completes the order and the status reply says so", 
   const m = memory();
   m.orders.findAnywhere = async (id) => (id === booked.orderId ? booked : null);
   m.orders.markCompleted = async () => { if (booked.status !== "ACTIVE") return false; booked.status = "COMPLETED"; return true; };
-  const operations = createOperations(config, { ...m, settlements: {}, sendRequest: async () => {} });
+  const operations = createOperations(config, { ...m, settlements: {}, sendRequest: async () => {}, orderMessage: (o, opts) => orderMessage(o, opts) });
 
   const before = orderMessage(booked, { authorization: await authorizationFor(booked) }).order;
   assert.strictEqual(before.status, "ACTIVE");
@@ -130,7 +130,10 @@ test("a claimed entry ticket completes the order and the status reply says so", 
 
   assert.strictEqual((await operations.claimEntry("NOPE")).status, 404);
   assert.strictEqual((await operations.claimEntry(booked.orderId)).status, 200);
+  const told = m.sent.filter((s) => s.unsolicited);
+  assert.deepStrictEqual([told.length, told[0].action, told[0].payload.message.order.status], [1, "status", "COMPLETED"], "the buyer app is told once");
   assert.strictEqual((await operations.claimEntry(booked.orderId)).status, 200, "claiming twice changes nothing");
+  assert.strictEqual(m.sent.filter((s) => s.unsolicited).length, 1);
 
   const after = orderMessage(booked, { authorization: await authorizationFor(booked) }).order;
   assert.strictEqual(after.status, "COMPLETED");

@@ -112,13 +112,23 @@ function createOperations(config, { issues, orders, settlements, messages, send,
       }
     },
 
-    /** the gate scanned the entry ticket: the order is completed and the buyer app learns it with the next status call */
+    /** the gate scanned the entry ticket: the order is completed, and the buyer app is told with an unsolicited on_status */
     async claimEntry(orderId) {
+      const found = await orders.findAnywhere(orderId);
+      if (!found) return { status: 404, error: "No such order" };
+      if (found.status === "COMPLETED") return { status: 200 };
+      if (!(await orders.markCompleted(found.orderId))) return { status: 400, error: `An order that is ${found.status} cannot be claimed` };
       const order = await orders.findAnywhere(orderId);
-      if (!order) return { status: 404, error: "No such order" };
-      if (order.status === "COMPLETED") return { status: 200 };
-      if (!(await orders.markCompleted(order.orderId))) return { status: 400, error: `An order that is ${order.status} cannot be claimed` };
-      return { status: 200 };
+      const context = contextOf(order.buyerApp, order.transactionId, config.domain, "2.0.0", "PT30S");
+      const payload = { message: orderMessage(order, { authorization: await authorizationFor(order) }) };
+      try {
+        const sent = await send(config, context, "status", payload);
+        await messages.recordOutgoing(context, "on_status", sent || payload);
+        return { status: 200, sent: true };
+      } catch (error) {
+        await messages.recordOutgoing(context, "on_status", error.sent || payload, error.message);
+        return { status: 200, sent: false, sendError: error.message };
+      }
     },
 
     /** TAG cancels a whole order itself (a closed venue, say): refunded in full, and the buyer app is told with an unsolicited on_cancel */
