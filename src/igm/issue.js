@@ -158,7 +158,8 @@ function toIssue(issue, config) {
       id: a.id, descriptor: descriptor(a), ...(a.refId ? { ref_id: a.refId } : {}), ...(a.refType ? { ref_type: a.refType } : {}),
       updated_at: a.at, ...(a.actionBy ? { action_by: a.actionBy } : {}), ...actorDetails(a), ...tags(a),
     })),
-    descriptor: { ...(issue.categoryCode ? { code: issue.categoryCode } : {}), ...(issue.shortDesc ? { short_desc: issue.shortDesc } : {}), ...(issue.longDesc ? { long_desc: issue.longDesc } : {}) },
+    descriptor: { ...(issue.categoryCode ? { code: issue.categoryCode } : {}), ...(issue.shortDesc ? { short_desc: issue.shortDesc } : {}), ...(issue.longDesc ? { long_desc: issue.longDesc } : {}),
+      ...(issue.raisedBy === "SELLER" && config.supportUrl ? { additional_desc: { url: config.supportUrl, content_type: "text/html" } } : {}) },
     actors: issue.actors,
     refs: issue.refs,
     ...(issue.resolutions.length ? {
