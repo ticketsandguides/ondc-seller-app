@@ -29,7 +29,12 @@ test("sold-out, past and unpriced listings, and other categories, are not offere
 test("experiences and events have their own categories, and monuments are not offered", () => {
   const event = { ...listing, id: 8, kind: "events" };
   const both = (code) => buildCatalog([listing, event], code ? { category: { descriptor: { code } } } : {}, config, new Date("2026-12-20T04:30:00Z"));
-  assert.deepStrictEqual(both().providers[0].categories.map((c) => c.descriptor.code), ["EXPERIENCE", "EVENTS_WORKSHOPS"]);
+  assert.deepStrictEqual(both().providers[0].categories.map((c) => [c.descriptor.code, c.parent_category_id]), [["CULTURE_HERITAGE", undefined], ["EXPERIENCE", "C0"], ["EVENTS_WORKSHOPS", "C0"]]);
+  const { locations, time } = both().providers[0];
+  assert.strictEqual(locations[0].descriptor.short_desc, "Kamrup");
+  assert.strictEqual(locations[0].descriptor.images[0].url, "https://api.example.com/api/partner/files/a");
+  assert.match(time.range.start, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+  assert.deepStrictEqual(both().tags.find((t) => t.descriptor.code === "BPP_TERMS").list.map((e) => e.descriptor.code), ["STATIC_TERMS"]);
   assert.deepStrictEqual(both("EVENTS_WORKSHOPS").providers[0].items.map((i) => i.id), ["L8", "L8-adult", "L8-child"]);
   assert.deepStrictEqual(both("EXPERIENCE").providers[0].locations.map((l) => l.id), ["L7"]);
   for (const code of ["CULTURE_HERITAGE", "MONUMENT_HISTORICAL_SITE", "MUSEUM_GALLERIES"]) assert.strictEqual(both(code), null);

@@ -11,6 +11,8 @@ const CATEGORIES = {
   events: { id: "C2", name: "Events", code: "EVENTS_WORKSHOPS" },
 };
 const categoryOf = (listing) => CATEGORIES[listing.kind] || CATEGORIES.experiences;
+/** the entry-pass use case has one top-level category: ours sit under it, each with its own code */
+const TOP_CATEGORY = { id: "C0", name: "Culture & Heritage", code: "CULTURE_HERITAGE" };
 
 /** what the website charges: the curator's price plus the platform fee when it is charged on top, rounded as at checkout */
 function customerPrice(price, listing) {
@@ -132,19 +134,42 @@ function offeredFor(listings, intent, config, now, openDays) {
 
 const DESCRIPTOR = { name: "Tickets and Guides", short_desc: "Experiences and event tickets", long_desc: "Book experiences and event tickets with local curators" };
 
+/** where a listing is: its name, where it is and a picture */
+function locationOf(listing, config) {
+  const name = listing.venueName || listing.location || listing.title;
+  return {
+    id: `L${listing.id}`,
+    descriptor: {
+      name,
+      short_desc: String(listing.location || listing.venueName || listing.shortDescription || listing.title).slice(0, 200),
+      ...(listing.image ? { images: [{ url: new URL(listing.image, config.publicSiteApiUrl).href, size_type: "md" }] } : {}),
+    },
+  };
+}
+
+/** the time the answer covers: the days the buyer app asked for (UTC, to the millisecond) */
+function coveredRange(intent, now) {
+  const window = requestedWindow(intent, now);
+  return { start: startOfDay(window.first), end: endOfDay(window.last || window.first) };
+}
+
 /** the catalogue for some offered listings; `withItems` false leaves out what is sold (the first page of a paginated answer) */
-function catalogOf(offered, allOffered, buyerTerms, config, { withItems = true, pagination = null } = {}) {
+function catalogOf(offered, allOffered, buyerTerms, config, range, { withItems = true, pagination = null } = {}) {
   return {
     descriptor: DESCRIPTOR,
     providers: [{
       id: "TAG",
       descriptor: DESCRIPTOR,
-      categories: Object.values(CATEGORIES).filter((c) => allOffered.some((listing) => categoryOf(listing).id === c.id)).map((c) => ({ id: c.id, descriptor: { name: c.name, code: c.code } })),
-      locations: offered.map((listing) => ({ id: `L${listing.id}`, descriptor: { name: listing.venueName || listing.location || listing.title } })),
+      categories: [
+        { id: TOP_CATEGORY.id, descriptor: { name: TOP_CATEGORY.name, code: TOP_CATEGORY.code } },
+        ...Object.values(CATEGORIES).filter((c) => allOffered.some((listing) => categoryOf(listing).id === c.id)).map((c) => ({ id: c.id, parent_category_id: TOP_CATEGORY.id, descriptor: { name: c.name, code: c.code } })),
+      ],
+      time: { range },
+      locations: offered.map((listing) => locationOf(listing, config)),
       ...(withItems ? { items: offered.flatMap((listing) => itemsFor(listing, config)), fulfillments: offered.flatMap((listing) => listing.fulfillmentsOffered) } : {}),
       payments: [{ collected_by: "BAP" }],
     }],
-    tags: [...termsTags(buyerTerms, config), ...(pagination ? [paginationTag(pagination)] : [])],
+    tags: [...termsTags(buyerTerms, config, { settlement: false }), ...(pagination ? [paginationTag(pagination)] : [])],
   };
 }
 
@@ -158,7 +183,7 @@ const paginationTag = ({ id, current, max }) => ({
 function buildCatalog(listings, intent, config, now = new Date(), openDays = null) {
   const offered = offeredFor(listings, intent, config, now, openDays);
   if (!offered.length) return null;
-  return catalogOf(offered, offered, (intent?.tags || []).find((t) => t.descriptor?.code === "BAP_TERMS"), config);
+  return catalogOf(offered, offered, (intent?.tags || []).find((t) => t.descriptor?.code === "BAP_TERMS"), config, coveredRange(intent, now));
 }
 
 /**
@@ -169,13 +194,13 @@ function buildCatalogPages(listings, intent, config, now = new Date(), openDays 
   const offered = offeredFor(listings, intent, config, now, openDays);
   if (!offered.length) return null;
   const buyerTerms = (intent?.tags || []).find((t) => t.descriptor?.code === "BAP_TERMS");
-  const size = Number(config.catalogPageSize) || 50;
-  if (offered.length <= size) return [catalogOf(offered, offered, buyerTerms, config)];
+  const size = Number(config.catalogPageSize) || 50, range = coveredRange(intent, now);
+  if (offered.length <= size) return [catalogOf(offered, offered, buyerTerms, config, range)];
   const chunks = [];
   for (let i = 0; i < offered.length; i += size) chunks.push(offered.slice(i, i + size));
   return [
-    catalogOf(offered, offered, buyerTerms, config, { withItems: false, pagination: { id: paginationId, max: chunks.length } }),
-    ...chunks.map((chunk, index) => catalogOf(chunk, offered, buyerTerms, config, { pagination: { id: paginationId, current: index + 1, max: chunks.length } })),
+    catalogOf(offered, offered, buyerTerms, config, range, { withItems: false, pagination: { id: paginationId, max: chunks.length } }),
+    ...chunks.map((chunk, index) => catalogOf(chunk, offered, buyerTerms, config, range, { pagination: { id: paginationId, current: index + 1, max: chunks.length } })),
   ];
 }
 
