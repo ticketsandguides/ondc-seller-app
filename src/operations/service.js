@@ -5,6 +5,7 @@
  */
 const crypto = require("node:crypto");
 const { requestInfo, proposeResolutions, resolve, toIssue } = require("../igm/issue");
+const sellerIssue = require("../igm/sellerIssue");
 const { orderForRecon, STATUSES } = require("../rsf/reconciliation");
 const { toPaise, toRupees } = require("../orders/money");
 
@@ -17,15 +18,17 @@ function createOperations(config, { issues, orders, settlements, messages, send,
     version, bap_id: buyerApp.id, bap_uri: buyerApp.uri, transaction_id: transactionId, message_id: crypto.randomUUID(), ttl,
   });
 
+  /** a complaint the buyer app raised is answered with on_issue; one we raised is sent to the buyer app as an issue */
   async function tell(issue) {
     const context = contextOf(issue.buyerApp, issue.transactionId, config.domain, "2.0.0", "PT30S");
     const payload = { message: { issue: toIssue(issue, config) } };
+    const [deliver, action] = issue.raisedBy === "SELLER" ? [sendRequest, "issue"] : [send, "on_issue"];
     try {
-      const sent = await send(config, context, "issue", payload);
-      await messages.recordOutgoing(context, "on_issue", sent || payload);
+      const sent = await deliver(config, context, "issue", payload);
+      await messages.recordOutgoing(context, action, sent || payload);
       return { sent: true };
     } catch (error) {
-      await messages.recordOutgoing(context, "on_issue", error.sent || payload, error.message);
+      await messages.recordOutgoing(context, action, error.sent || payload, error.message);
       return { sent: false, sendError: error.message };
     }
   }
@@ -52,6 +55,29 @@ function createOperations(config, { issues, orders, settlements, messages, send,
     }),
 
     resolveIssue: (issueId) => change(issueId, (issue) => resolve(issue, config)),
+
+    /** TAG complains to the buyer app that placed an order */
+    async raiseIssue(orderId, details) {
+      const order = await orders.findAnywhere(orderId);
+      if (!order) return { status: 404, error: "No such order" };
+      const made = sellerIssue.raise(order, details || {}, config);
+      if (made.error) return { status: 400, error: made.error };
+      await issues.save(made.issue);
+      return { status: 200, issue: made.issue, ...(await tell(made.issue)) };
+    },
+
+    /** what TAG does next in a complaint it raised: provide-info, accept, reject, escalate, close */
+    continueIssue: (issueId, step, body = {}) => change(issueId, (issue) => {
+      if (issue.raisedBy !== "SELLER") return { error: "This complaint was raised by the buyer app." };
+      const steps = {
+        "provide-info": () => sellerIssue.provideInfo(issue, body),
+        "accept-resolution": () => sellerIssue.acceptResolution(issue, body.resolutionId),
+        "reject-resolution": () => sellerIssue.rejectResolution(issue, body.resolutionId),
+        escalate: () => sellerIssue.escalate(issue),
+        close: () => sellerIssue.close(issue),
+      };
+      return steps[step]();
+    }),
 
     async recordReceipt({ settlementId, orderId, status, amount, refNo }) {
       if (!settlementId || !orderId) return { status: 400, error: "settlementId and orderId are required" };

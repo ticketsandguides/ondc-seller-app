@@ -140,3 +140,47 @@ test("a claimed entry ticket completes the order and the status reply says so", 
   booked.status = "CANCELLED";
   assert.strictEqual((await operations.claimEntry(booked.orderId)).status, 400, "a cancelled order cannot be claimed");
 });
+
+test("a complaint TAG raises: opened, information given, resolution accepted or rejected, escalated and closed", () => {
+  const seller = require("../src/igm/sellerIssue");
+  const cfg = { ...config, supportPhone: "9181797904" };
+  const booked = { orderId: "TAG-ORDER-1", transactionId: context.transaction_id, buyerApp };
+  assert.ok(seller.raise(booked, {}, cfg).error, "a complaint needs a category and a description");
+
+  let issue = { ...seller.raise(booked, { categoryCode: "VIS001", shortDesc: "Seller not visible" }, cfg).issue };
+  assert.strictEqual(issue.raisedBy, "SELLER");
+  assert.deepStrictEqual(issue.actions.map((a) => a.code), ["OPEN"]);
+  assert.ok(issue.actors.every((a) => a.info.org.name === "seller.example.com::ONDC:TRV14" && a.info.person.name && a.info.contact.phone));
+  assert.ok(seller.provideInfo(issue, { shortDesc: "x" }).error, "nothing was asked for yet");
+  assert.ok(seller.close(issue).error, "only a resolved complaint is closed");
+
+  // what the buyer app answers is recorded once, however often it is repeated
+  const answer = { status: "PROCESSING", last_action_id: "B2", actors: [{ id: "NP2", type: "COUNTERPARTY_NP", info: {} }], actions: [
+    { id: "B1", descriptor: { code: "PROCESSING", short_desc: "Looking" }, updated_at: "2026-12-28T10:00:00.000Z", action_by: "NP2" },
+    { id: "B2", descriptor: { code: "INFO_REQUESTED", name: "INFO001", short_desc: "Send a photo" }, updated_at: "2026-12-28T10:01:00.000Z", action_by: "NP2" }] };
+  issue = seller.applyBuyerAppUpdate(issue, answer);
+  issue = seller.applyBuyerAppUpdate(issue, answer);
+  assert.deepStrictEqual(issue.actions.map((a) => a.id).slice(1), ["B1", "B2"]);
+  assert.strictEqual(issue.actors.length, 3);
+
+  issue = seller.provideInfo(issue, { shortDesc: "Photo attached" }).issue;
+  const given = issue.actions.at(-1);
+  assert.deepStrictEqual([given.code, given.refId, given.actionBy], ["INFO_PROVIDED", "B2", "NP1"]);
+  assert.ok(seller.provideInfo(issue, { shortDesc: "again" }).error, "the request was already answered");
+
+  assert.ok(seller.acceptResolution(issue).error, "no resolution proposed yet");
+  issue = seller.applyBuyerAppUpdate(issue, { status: "PROCESSING", resolutions: [
+    { id: "R_PARENT", descriptor: { code: "PARENT" }, proposed_by: "NP2" },
+    { id: "R1", ref_id: "R_PARENT", descriptor: { code: "REFUND", short_desc: "Refund" }, proposed_by: "NP2", tags: [{ descriptor: { code: "RESOLUTION_DETAILS" }, list: [{ descriptor: { code: "REFUND_AMOUNT" }, value: "450" }] }] }] });
+  assert.strictEqual(issue.resolutions.find((r) => r.id === "R1").refundAmount, 450);
+  const rejected = seller.rejectResolution(issue).issue.actions.at(-1);
+  assert.deepStrictEqual([rejected.code, rejected.refId, rejected.refType], ["RESOLUTION_REJECTED", "R1", "RESOLUTIONS"]);
+  assert.strictEqual(seller.escalate(issue).issue.level, "GRIEVANCE");
+
+  issue = seller.acceptResolution(issue, "R1").issue;
+  assert.strictEqual(issue.actions.at(-1).code, "RESOLUTION_ACCEPTED");
+  issue = seller.applyBuyerAppUpdate(issue, { status: "RESOLVED" });
+  issue = seller.close(issue).issue;
+  assert.deepStrictEqual([issue.status, issue.actions.at(-1).code], ["CLOSED", "CLOSED"]);
+  assert.ok(seller.escalate(issue).error, "a closed complaint cannot change");
+});

@@ -14,6 +14,7 @@ async function readOrder(db, row) {
   const cancellations = await db.query("SELECT refund_amount, fee_amount FROM order_cancellations WHERE order_id = $1 ORDER BY cancellation_id", [row.order_id]);
   return {
     orderId: row.order_id,
+    transactionId: row.buyer_transaction_id,
     tagBookingId: row.tag_booking_id,
     buyerApp: { id: row.buyer_app_id, uri: row.buyer_app_uri, city: row.city_code },
     status: row.order_status,

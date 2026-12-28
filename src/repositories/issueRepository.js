@@ -1,6 +1,6 @@
 /** Issues are only ever read or changed for the buyer app that raised them (the admin side reads them by id). */
 const ISSUE_SQL = `SELECT i.issue_id, i.transaction_id, i.order_id, i.issue_status, i.issue_level, i.category_code, i.short_desc, i.long_desc, i.complainant_id, i.source_id,
-    i.expected_response_time, i.expected_resolution_time, i.last_action_id, i.actors, i.refs, i.created_at, i.updated_at,
+    i.expected_response_time, i.expected_resolution_time, i.last_action_id, i.raised_by, i.actors, i.refs, i.created_at, i.updated_at,
     t.buyer_app_id, t.buyer_app_uri, t.city_code
   FROM issues i JOIN buyer_transactions t USING (transaction_id)`;
 
@@ -13,7 +13,7 @@ async function readIssue(db, row) {
   return {
     issueId: row.issue_id, transactionId: row.transaction_id, orderId: row.order_id, status: row.issue_status, level: row.issue_level,
     categoryCode: row.category_code, shortDesc: row.short_desc, longDesc: row.long_desc, complainantId: row.complainant_id, sourceId: row.source_id,
-    expectedResponseTime: row.expected_response_time, expectedResolutionTime: row.expected_resolution_time, lastActionId: row.last_action_id,
+    expectedResponseTime: row.expected_response_time, expectedResolutionTime: row.expected_resolution_time, lastActionId: row.last_action_id, raisedBy: row.raised_by,
     actors: row.actors, refs: row.refs, createdAt: row.created_at.toISOString(), updatedAt: row.updated_at.toISOString(),
     buyerApp: { id: row.buyer_app_id, uri: row.buyer_app_uri, city: row.city_code },
     actions: actions.rows.map((a) => ({ id: a.action_id, code: a.action_code, name: a.action_name, shortDesc: a.short_desc, refId: a.ref_id, refType: a.ref_type,
@@ -45,13 +45,13 @@ function createIssueRepository(pool) {
         await client.query("BEGIN");
         const saved = await client.query(
           `INSERT INTO issues (issue_id, transaction_id, order_id, issue_status, issue_level, category_code, short_desc, long_desc, complainant_id, source_id,
-                               expected_response_time, expected_resolution_time, last_action_id, actors, refs)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                               expected_response_time, expected_resolution_time, last_action_id, actors, refs, raised_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
            ON CONFLICT (issue_id) DO UPDATE SET issue_status = EXCLUDED.issue_status, issue_level = EXCLUDED.issue_level, last_action_id = EXCLUDED.last_action_id,
              actors = EXCLUDED.actors, updated_at = now()
            WHERE issues.transaction_id = EXCLUDED.transaction_id`,
           [issue.issueId, issue.transactionId, issue.orderId, issue.status, issue.level, issue.categoryCode, issue.shortDesc, issue.longDesc, issue.complainantId, issue.sourceId,
-            issue.expectedResponseTime, issue.expectedResolutionTime, issue.lastActionId, JSON.stringify(issue.actors), JSON.stringify(issue.refs)]
+            issue.expectedResponseTime, issue.expectedResolutionTime, issue.lastActionId, JSON.stringify(issue.actors), JSON.stringify(issue.refs), issue.raisedBy || "BUYER"]
         );
         if (!saved.rowCount) throw new Error(`issue ${issue.issueId} belongs to another transaction`);
         for (const a of issue.actions) {

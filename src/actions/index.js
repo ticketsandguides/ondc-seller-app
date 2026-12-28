@@ -13,6 +13,7 @@ const { createRating } = require("./rating");
 const { createSupport } = require("./support");
 const { createIssue } = require("./issue");
 const { createIssueStatus } = require("./issueStatus");
+const { createOnIssue } = require("./onIssue");
 const { createRecon, createOnRecon } = require("./recon");
 const { createMessages } = require("../orders/orderMessage");
 
@@ -31,6 +32,7 @@ function createActions(config, repositories, { tag, fetchListings }) {
     support: createSupport(config),
     issue: createIssue(config, repositories),
     issue_status: createIssueStatus(config, repositories),
+    on_issue: createOnIssue(repositories),
     recon: createRecon(config, repositories),
     on_recon: createOnRecon(repositories),
     track: null, // an entry pass has nothing to track: answered with a NACK

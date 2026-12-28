@@ -139,6 +139,7 @@ function toIssue(issue, config) {
   const tags = (a) => (a.details?.tags ? { tags: a.details.tags } : {});
   /** who did it, by name: the person named in the actor the action is by */
   const actorDetails = (a) => { const name = issue.actors.find((x) => x.id === a.actionBy)?.info?.person?.name; return name ? { actor_details: { name } } : {}; };
+  const respondentIds = issue.actors.filter((a) => a.type === "COUNTERPARTY_NP").map((a) => a.id);
   const resolverIds = issue.actors.filter((a) => a.type === "COUNTERPARTY_NP_GRO").map((a) => a.id);
   return {
     id: issue.issueId,
@@ -150,7 +151,7 @@ function toIssue(issue, config) {
     expected_resolution_time: duration(issue.expectedResolutionTime),
     ...(issue.sourceId ? { source_id: issue.sourceId } : {}),
     ...(issue.complainantId ? { complainant_id: issue.complainantId } : {}),
-    respondent_ids: issue.actors.filter((a) => a.type === "COUNTERPARTY_NP").map((a) => a.id),
+    ...(respondentIds.length ? { respondent_ids: respondentIds } : {}),
     ...(resolverIds.length ? { resolver_ids: resolverIds } : {}),
     last_action_id: issue.lastActionId,
     actions: issue.actions.map((a) => ({
