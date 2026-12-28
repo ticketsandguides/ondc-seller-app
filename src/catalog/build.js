@@ -4,6 +4,7 @@
  */
 const { istDay, istClock, atClock, addDays, slotWindow, durationMinutes, startOfDay, endOfDay } = require("../orders/visitTime");
 const { fulfillmentId } = require("../orders/fulfillmentIds");
+const { randomUUID } = require("crypto");
 
 const CATEGORIES = {
   experiences: { id: "C1", name: "Experiences", code: "EXPERIENCE" },
@@ -117,33 +118,65 @@ function requestedWindow(intent, now = new Date()) {
 
 const tag = (code, entries) => ({ descriptor: { code }, display: false, list: entries.filter(([, value]) => value).map(([key, value]) => ({ descriptor: { code: key }, value })) });
 
-/** returns null when there is nothing to offer for this search */
-function buildCatalog(listings, intent, config, now = new Date(), openDays = null) {
+/** the listings that can be offered for this search, each with the fulfillments it is offered on */
+function offeredFor(listings, intent, config, now, openDays) {
   const wanted = intent?.category?.descriptor?.code;
   const window = requestedWindow(intent, now);
   // a search for a category answers with the listings in that category; a search for none answers with all of them
-  const offered = listings
+  return listings
     .filter((listing) => onSale(listing, window.first, window.last || "9999-12-31") && (!wanted || wanted === categoryOf(listing).code))
     .map((listing) => ({ listing, fulfillments: fulfillmentsFor(listing, window, now, config.maxFulfillmentDays || 14, openDays) }))
     .filter((entry) => entry.fulfillments.length)
     .map((entry) => ({ ...entry.listing, fulfillmentsOffered: entry.fulfillments }));
-  if (!offered.length) return null;
+}
 
-  const buyerTerms = (intent?.tags || []).find((t) => t.descriptor?.code === "BAP_TERMS");
-  const descriptor = { name: "Tickets and Guides", short_desc: "Experiences and event tickets", long_desc: "Book experiences and event tickets with local curators" };
+const DESCRIPTOR = { name: "Tickets and Guides", short_desc: "Experiences and event tickets", long_desc: "Book experiences and event tickets with local curators" };
+
+/** the catalogue for some offered listings; `withItems` false leaves out what is sold (the first page of a paginated answer) */
+function catalogOf(offered, allOffered, buyerTerms, config, { withItems = true, pagination = null } = {}) {
   return {
-    descriptor,
+    descriptor: DESCRIPTOR,
     providers: [{
       id: "TAG",
-      descriptor,
-      categories: Object.values(CATEGORIES).filter((c) => offered.some((listing) => categoryOf(listing).id === c.id)).map((c) => ({ id: c.id, descriptor: { name: c.name, code: c.code } })),
+      descriptor: DESCRIPTOR,
+      categories: Object.values(CATEGORIES).filter((c) => allOffered.some((listing) => categoryOf(listing).id === c.id)).map((c) => ({ id: c.id, descriptor: { name: c.name, code: c.code } })),
       locations: offered.map((listing) => ({ id: `L${listing.id}`, descriptor: { name: listing.venueName || listing.location || listing.title } })),
-      items: offered.flatMap((listing) => itemsFor(listing, config)),
-      fulfillments: offered.flatMap((listing) => listing.fulfillmentsOffered),
+      ...(withItems ? { items: offered.flatMap((listing) => itemsFor(listing, config)), fulfillments: offered.flatMap((listing) => listing.fulfillmentsOffered) } : {}),
       payments: [{ collected_by: "BAP" }],
     }],
-    tags: termsTags(buyerTerms, config),
+    tags: [...termsTags(buyerTerms, config), ...(pagination ? [paginationTag(pagination)] : [])],
   };
+}
+
+const paginationTag = ({ id, current, max }) => ({
+  descriptor: { code: "PAGINATION", name: "Pagination" },
+  display: true,
+  list: [["PAGINATION_ID", id], ...(current ? [["CURRENT_PAGE_NUMBER", String(current)]] : []), ["MAX_PAGE_NUMBER", String(max)]].map(([key, value]) => ({ descriptor: { code: key }, value })),
+});
+
+/** returns null when there is nothing to offer for this search */
+function buildCatalog(listings, intent, config, now = new Date(), openDays = null) {
+  const offered = offeredFor(listings, intent, config, now, openDays);
+  if (!offered.length) return null;
+  return catalogOf(offered, offered, (intent?.tags || []).find((t) => t.descriptor?.code === "BAP_TERMS"), config);
+}
+
+/**
+ * The answer as pages, when more listings are offered than a page holds: first the provider's details with no items, then each page of
+ * listings with its items and fulfillments, every one carrying the same pagination id and the number of pages. One page (or none) is the plain catalogue.
+ */
+function buildCatalogPages(listings, intent, config, now = new Date(), openDays = null, paginationId = randomUUID()) {
+  const offered = offeredFor(listings, intent, config, now, openDays);
+  if (!offered.length) return null;
+  const buyerTerms = (intent?.tags || []).find((t) => t.descriptor?.code === "BAP_TERMS");
+  const size = Number(config.catalogPageSize) || 50;
+  if (offered.length <= size) return [catalogOf(offered, offered, buyerTerms, config)];
+  const chunks = [];
+  for (let i = 0; i < offered.length; i += size) chunks.push(offered.slice(i, i + size));
+  return [
+    catalogOf(offered, offered, buyerTerms, config, { withItems: false, pagination: { id: paginationId, max: chunks.length } }),
+    ...chunks.map((chunk, index) => catalogOf(chunk, offered, buyerTerms, config, { pagination: { id: paginationId, current: index + 1, max: chunks.length } })),
+  ];
 }
 
 /** the buyer app's terms as it sent them, and ours next to them: TAG accepts the buyer finder fee and the settlement terms the buyer app proposes */
@@ -160,4 +193,4 @@ function termsTags(buyerTerms, config, { settlement = true } = {}) {
   ];
 }
 
-module.exports = { buildCatalog, requestedWindow, customerPrice, onSale, categoryOf, termsTags };
+module.exports = { buildCatalog, buildCatalogPages, requestedWindow, customerPrice, onSale, categoryOf, termsTags };

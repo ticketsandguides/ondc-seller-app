@@ -35,6 +35,7 @@ function load(env = process.env) {
     publicSiteApiUrl: env.PUBLIC_API_URL || "https://dev.ticketsandguides.com",
     // the most days one listing is offered for in one catalogue: each day is a fulfillment of its own
     maxFulfillmentDays: Number(env.MAX_FULFILLMENT_DAYS) || 14,
+    catalogPageSize: Number(env.CATALOG_PAGE_SIZE) || 50, // listings in one page of an on_search; a longer catalogue is sent in pages
     termsUrl: env.TERMS_URL || "https://ticketsandguides.com/terms",
   };
 }

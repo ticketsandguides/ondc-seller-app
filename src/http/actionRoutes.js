@@ -1,5 +1,6 @@
 /** The ONDC seller actions: check the request, record it, ACK, then reply to the buyer app's on_<action>. */
 const express = require("express");
+const { randomUUID } = require("crypto");
 const { ack, nack, requireSignature, callbackUrl } = require("../ondc/protocol");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -25,15 +26,19 @@ function actionRoutes(config, { actions, lookup, send, messages }) {
   const signed = requireSignature(lookup);
 
   const reply = async (context, action, handler, body) => {
-    const payload = await handler(body);
-    if (!payload) return;
-    try {
-      const sent = await send(config, context, action, payload);
-      await messages.recordOutgoing(context, `on_${action}`, sent || payload);
-      console.log(`on_${action} sent (transaction ${context.transaction_id})`);
-    } catch (error) {
-      await messages.recordOutgoing(context, `on_${action}`, error.sent || payload, error.message);
-      throw error;
+    const answer = await handler(body);
+    if (!answer) return;
+    // a long answer comes in pages: the first answers the request, the rest are sent on their own, each with its own message id
+    for (const [index, payload] of (Array.isArray(answer) ? answer : [answer]).entries()) {
+      const pageContext = index ? { ...context, message_id: randomUUID() } : context;
+      try {
+        const sent = await send(config, pageContext, action, payload);
+        await messages.recordOutgoing(pageContext, `on_${action}`, sent || payload);
+        console.log(`on_${action} sent (transaction ${context.transaction_id})`);
+      } catch (error) {
+        await messages.recordOutgoing(pageContext, `on_${action}`, error.sent || payload, error.message);
+        throw error;
+      }
     }
   };
 

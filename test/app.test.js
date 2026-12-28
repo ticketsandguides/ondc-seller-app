@@ -112,3 +112,11 @@ test("the staff API is absent without a key, and refuses a wrong one", async (t)
   assert.strictEqual(await get({ ...seller, staffApiKey: key }, { "x-staff-key": key }), 200);
   assert.deepStrictEqual(calls, ["list"]);
 });
+
+test("a long answer is sent as pages, the first as the reply and the others with message ids of their own", async (t) => {
+  const { call, sent } = await start(t, { search: async () => [{ message: { n: 1 } }, { message: { n: 2 } }, { message: { n: 3 } }] });
+  await call("/search", { context });
+  assert.deepStrictEqual(sent.map((args) => args[3].message.n), [1, 2, 3]);
+  assert.strictEqual(sent[0][1].message_id, context.message_id);
+  assert.strictEqual(new Set(sent.map((args) => args[1].message_id)).size, 3);
+});

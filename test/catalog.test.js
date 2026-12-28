@@ -49,3 +49,18 @@ test("each listing has a fulfillment for each day, with the time range of its vi
   assert.deepStrictEqual(festival[0].stops[0].time.range, { start: "2027-03-17T18:30:00.000Z", end: "2027-03-18T18:29:59.000Z" });
   assert.strictEqual(festival[13].id, "F8-20270331");
 });
+
+test("more listings than a page holds are sent as a header with no items, then each page with its items", () => {
+  const { buildCatalogPages } = require("../src/catalog/build");
+  const listings = [7, 8, 9].map((id) => ({ ...listing, id }));
+  const now = new Date("2026-12-20T04:30:00Z");
+  assert.strictEqual(buildCatalogPages(listings, intent, { ...config, catalogPageSize: 5 }, now).length, 1);
+  const pages = buildCatalogPages(listings, intent, { ...config, catalogPageSize: 2 }, now, null, "P-1");
+  assert.strictEqual(pages.length, 3);
+  assert.strictEqual(pages[0].providers[0].items, undefined);
+  assert.deepStrictEqual(pages.slice(1).map((p) => p.providers[0].items.filter((i) => !i.parent_item_id).map((i) => i.id)), [["L7", "L8"], ["L9"]]);
+  const pagination = (page) => Object.fromEntries(page.tags.find((t) => t.descriptor.code === "PAGINATION").list.map((e) => [e.descriptor.code, e.value]));
+  assert.deepStrictEqual(pagination(pages[0]), { PAGINATION_ID: "P-1", MAX_PAGE_NUMBER: "2" });
+  assert.deepStrictEqual(pagination(pages[2]), { PAGINATION_ID: "P-1", CURRENT_PAGE_NUMBER: "2", MAX_PAGE_NUMBER: "2" });
+  assert.strictEqual(new Set(pages.map((p) => p.providers[0].id)).size, 1);
+});
