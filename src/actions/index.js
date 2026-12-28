@@ -25,7 +25,7 @@ function createActions(config, repositories, { tag, fetchListings }) {
     select: createSelect(quoteFor, messages),
     init: createInit(config, quoteFor, messages),
     confirm: createConfirm(config, repositories, tag, messages),
-    status: createStatus(repositories, messages),
+    status: createStatus(config, repositories, messages),
     cancel: createCancel(repositories, tag, messages),
     update: createUpdate(repositories, tag, messages),
     rating: createRating(repositories),

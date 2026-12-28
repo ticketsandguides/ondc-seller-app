@@ -4,9 +4,11 @@ const { refuse } = require("../orders/errors");
 const unknownOrder = (orderId) => ({ message: { order: { id: String(orderId || ""), provider: { id: "TAG" } } }, error: refuse("unknownOrder").error });
 
 /** by order_id, or (after a confirm that got no answer) by the transaction */
-const createStatus = ({ orders }, { orderMessage }) => async ({ context, message }) => {
-  const order = message?.order_id ? await orders.findById(context, message.order_id) : await orders.findByTransaction(context);
+const createStatus = (config, { orders }, { orderMessage }) => async ({ context, message }) => {
+  let order = message?.order_id ? await orders.findById(context, message.order_id) : await orders.findByTransaction(context);
   if (!order) return unknownOrder(message?.order_id);
+  // a certification buyer app (ONDC Workbench) never visits: its first status call finds the visit made
+  if (config.certificationBuyerApps?.includes(context.bap_id) && order.status === "ACTIVE" && (await orders.markCompleted(order.orderId))) order = { ...order, status: "COMPLETED" };
   return { message: orderMessage(order, { authorization: await authorizationFor(order) }) };
 };
 
