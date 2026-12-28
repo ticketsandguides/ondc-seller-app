@@ -121,6 +121,8 @@ function orderMessage(order, { status, authorization, reasonId, cancelledBy, can
       billing: order.billing,
       payments: [{ id: "PA1", collected_by: "BAP", status: "PAID", type: "PRE_ORDER", params: { transaction_id: order.paymentReference, currency: "INR", amount: order.paidAmount } }],
       cancellation_terms: cancellationTerms(),
+      // an entry pass is not replaced: the terms page says what is offered instead
+      ...(site?.termsUrl ? { replacement_terms: [{ external_ref: { mimetype: "text/html", url: site.termsUrl } }] } : {}),
       ...(order.buyerAppTerms ? { tags: order.buyerAppTerms } : {}),
       created_at: order.createdAt,
       updated_at: order.updatedAt,
@@ -130,7 +132,7 @@ function orderMessage(order, { status, authorization, reasonId, cancelledBy, can
 
 /** the two builders with TAG's contact filled in from the configuration */
 function createMessages(config) {
-  const site = { url: config.supportUrl, email: config.supportEmail, phone: config.supportPhone };
+  const site = { url: config.supportUrl, email: config.supportEmail, phone: config.supportPhone, termsUrl: config.termsUrl };
   const imageUrl = (path) => (path && config.publicSiteApiUrl ? new URL(path, config.publicSiteApiUrl).href : path || null);
   return {
     offerMessage: (quote, extra) => offerMessage(quote, extra, site, xinputFor(config.subscriberUrl), imageUrl, config.defaultGps),
