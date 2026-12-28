@@ -20,6 +20,9 @@ const farePolicyOf = (line) => ({
     : [{ descriptor: { code: "MIN_AGE" }, value: "1" }, { descriptor: { code: "MAX_AGE" }, value: "17" }],
 });
 
+/** an entry pass is not replaced: the terms page says what is offered instead */
+const replacementTerms = (site) => (site?.termsUrl ? { replacement_terms: [{ external_ref: { mimetype: "text/html", url: site.termsUrl } }] } : {});
+
 /** the experience itself: the abstract parent its ticket items hang from, as the catalogue lists it */
 const parentItemOf = (lines, visitTime, visitDate, view) => ({
   id: `L${lines[0].listingId}`,
@@ -104,6 +107,7 @@ function offerMessage(quote, extra = {}, site, xinput, imageUrl = () => null, gp
       fulfillments: [fulfillmentOf({ id: fulfillmentIdOf(quote.lines, quote.visitTime, quote.visitDate), visitDate: quote.visitDate, visitTime: quote.visitTime, site })],
       quote: quoteOf(quote.lines, [], quote.validFor, quote.totalAmount),
       cancellation_terms: cancellationTerms(),
+      ...replacementTerms(site),
       ...extra,
     },
   };
@@ -130,8 +134,7 @@ function orderMessage(order, { status, authorization, reasonId, cancelledBy, can
       billing: order.billing,
       payments: [{ id: "PA1", collected_by: "BAP", status: "PAID", type: "PRE_ORDER", params: { transaction_id: order.paymentReference, currency: "INR", amount: order.paidAmount } }],
       cancellation_terms: cancellationTerms(),
-      // an entry pass is not replaced: the terms page says what is offered instead
-      ...(site?.termsUrl ? { replacement_terms: [{ external_ref: { mimetype: "text/html", url: site.termsUrl } }] } : {}),
+      ...replacementTerms(site),
       ...(order.buyerAppTerms ? { tags: order.buyerAppTerms } : {}),
       created_at: order.createdAt,
       updated_at: order.updatedAt,
