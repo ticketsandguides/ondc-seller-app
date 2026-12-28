@@ -135,6 +135,8 @@ function toIssue(issue, config) {
   const descriptor = (a) => ({ code: a.code, ...(a.name ? { name: a.name } : {}), ...(a.shortDesc ? { short_desc: a.shortDesc } : {}),
     ...(a.details?.media ? { media: a.details.media } : {}), ...(a.details?.images ? { images: a.details.images } : {}) });
   const tags = (a) => (a.details?.tags ? { tags: a.details.tags } : {});
+  /** who did it, by name: the person named in the actor the action is by */
+  const actorDetails = (a) => { const name = issue.actors.find((x) => x.id === a.actionBy)?.info?.person?.name; return name ? { actor_details: { name } } : {}; };
   const resolverIds = issue.actors.filter((a) => a.type === "COUNTERPARTY_NP_GRO").map((a) => a.id);
   return {
     id: issue.issueId,
@@ -151,7 +153,7 @@ function toIssue(issue, config) {
     last_action_id: issue.lastActionId,
     actions: issue.actions.map((a) => ({
       id: a.id, descriptor: descriptor(a), ...(a.refId ? { ref_id: a.refId } : {}), ...(a.refType ? { ref_type: a.refType } : {}),
-      updated_at: a.at, ...(a.actionBy ? { action_by: a.actionBy } : {}), ...tags(a),
+      updated_at: a.at, ...(a.actionBy ? { action_by: a.actionBy } : {}), ...actorDetails(a), ...tags(a),
     })),
     descriptor: { ...(issue.categoryCode ? { code: issue.categoryCode } : {}), ...(issue.shortDesc ? { short_desc: issue.shortDesc } : {}), ...(issue.longDesc ? { long_desc: issue.longDesc } : {}) },
     actors: issue.actors,
